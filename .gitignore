@@ -1,0 +1,76 @@
+# Unity generated folders
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+
+# Never ignore Asset meta data
+!/[Aa]ssets/**/*.meta
+
+# Asset Store & IDE Unity plugins
+/[Aa]ssets/AssetStoreTools*
+/[Aa]ssets/Plugins/Editor/JetBrains*
+
+# Addressables generated data
+/[Aa]ssets/AddressableAssetsData/*/*.bin*
+/[Aa]ssets/StreamingAssets/aa.meta
+/[Aa]ssets/StreamingAssets/aa/*
+
+# HybridCLR / YooAsset local build cache (keep Assets/ source & config directories)
+/HybridCLRData/
+/Bundles/
+
+# Visual Studio / Rider / VS Code / IDE generated files
+/.vs/
+/.idea/
+/.vscode/
+.consulo/
+ExportedObj/
+.gradle/
+*.csproj
+*.unityproj
+*.sln
+*.slnx
+*.suo
+*.tmp
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+
+# Unity3D generated meta files for ignored files
+*.pidb.meta
+*.pdb.meta
+*.mdb.meta
+
+# Unity3D generated file on crash reports
+sysinfo.txt
+mono_crash.*
+crashlytics-build.properties
+*.stackdump
+
+# Builds & packages
+*.apk
+*.aab
+*.app
+
+# Attached archives and unitypackage files (ignore .meta to prevent orphan warnings)
+*.zip
+*.zip.meta
+*.unitypackage
+*.unitypackage.meta
+
+# OS generated files
+.DS_Store
+Thumbs.db
+Desktop.ini
