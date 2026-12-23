@@ -54,6 +54,32 @@ namespace Game.HotUpdate
             ApplyHiddenStateImmediate();
         }
 
+        /// <summary>
+        /// 供运行时 UI 工厂显式注入面板节点引用并绑定卡片事件。
+        /// </summary>
+        public void InitializeReferences(
+            Canvas panelCanvas,
+            CanvasGroup canvasGroup,
+            RectTransform contentRoot,
+            TMP_Text titleText,
+            TMP_Text subtitleText,
+            TMP_Text hintText,
+            UpgradeCardView[] cardViews)
+        {
+            UnsubscribeCardEvents();
+
+            _panelCanvas = panelCanvas;
+            _canvasGroup = canvasGroup;
+            _contentRoot = contentRoot;
+            _titleText = titleText;
+            _subtitleText = subtitleText;
+            _hintText = hintText;
+            _cardViews = cardViews;
+
+            SubscribeCardEvents();
+            ApplyHiddenStateImmediate();
+        }
+
         private void OnDestroy()
         {
             UnsubscribeCardEvents();

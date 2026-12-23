@@ -185,7 +185,7 @@ namespace Game.HotUpdate
 
             if (_panelController == null)
             {
-                _panelController = FindFirstObjectByType<LevelUpPanelController>();
+                _panelController = LevelUpPanelFactory.CreateOrFind();
                 if (_panelController != null)
                 {
                     _panelController.OnCardSelected -= HandleCardSelected;
@@ -195,7 +195,7 @@ namespace Game.HotUpdate
 
             if (_panelController == null)
             {
-                Debug.LogWarning("[LevelUpFlowController] 场景中未找到 LevelUpPanelController，待选升级暂挂队列。");
+                Debug.LogWarning("[LevelUpFlowController] 无法创建或找到 LevelUpPanelController，待选升级暂挂队列。");
                 return;
             }
 

@@ -76,10 +76,61 @@ namespace Game.HotUpdate
                 _visualRoot = transform as RectTransform;
             }
 
-            if (_visualRoot != null && !_hasCapturedBasePos)
+            if (_visualRoot != null && !_hasCapturedBasePos && _visualRoot != transform)
             {
                 _baseAnchoredPos = _visualRoot.anchoredPosition;
                 _hasCapturedBasePos = true;
+            }
+
+            if (_button != null)
+            {
+                _button.onClick.AddListener(HandleButtonClick);
+            }
+        }
+
+        /// <summary>
+        /// 供运行时 UI 工厂显式注入卡片节点引用。
+        /// </summary>
+        public void InitializeReferences(
+            Button button,
+            CanvasGroup canvasGroup,
+            RectTransform visualRoot,
+            Image cardBgImage,
+            Image rarityBorderImage,
+            Image topAccentBarImage,
+            Image glowOverlayImage,
+            Image keyBadgeBgImage,
+            Image iconImage,
+            TMP_Text rarityBadgeText,
+            TMP_Text keyBadgeText,
+            TMP_Text titleText,
+            TMP_Text categoryAndStackText,
+            TMP_Text descriptionText)
+        {
+            if (_button != null)
+            {
+                _button.onClick.RemoveListener(HandleButtonClick);
+            }
+
+            _button = button;
+            _canvasGroup = canvasGroup;
+            _visualRoot = visualRoot != null ? visualRoot : transform as RectTransform;
+            _cardBgImage = cardBgImage;
+            _rarityBorderImage = rarityBorderImage;
+            _topAccentBarImage = topAccentBarImage;
+            _glowOverlayImage = glowOverlayImage;
+            _keyBadgeBgImage = keyBadgeBgImage;
+            _iconImage = iconImage;
+            _rarityBadgeText = rarityBadgeText;
+            _keyBadgeText = keyBadgeText;
+            _titleText = titleText;
+            _categoryAndStackText = categoryAndStackText;
+            _descriptionText = descriptionText;
+
+            if (_visualRoot != null)
+            {
+                _baseAnchoredPos = _visualRoot == transform ? Vector2.zero : _visualRoot.anchoredPosition;
+                _hasCapturedBasePos = _visualRoot != transform;
             }
 
             if (_button != null)

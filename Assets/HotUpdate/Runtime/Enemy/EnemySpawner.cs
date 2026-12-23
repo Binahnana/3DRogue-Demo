@@ -1212,6 +1212,35 @@ namespace Game.HotUpdate
                     _playerExperience = _playerTransform.gameObject.AddComponent<PlayerExperience>();
                 }
             }
+
+            if (_playerExperience != null && _playerTransform != null)
+            {
+                PlayerUpgradeState upgradeState = _playerTransform.GetComponent<PlayerUpgradeState>();
+                if (upgradeState == null)
+                {
+                    upgradeState = _playerTransform.gameObject.AddComponent<PlayerUpgradeState>();
+                }
+
+                PlayerHealth playerHealth = _playerTransform.GetComponent<PlayerHealth>();
+                upgradeState.EnsureInitialized(_playerController, playerHealth, _playerExperience, _playerTransform.GetComponent<PistolWeapon>());
+                upgradeState.BindEnemySpawner(this);
+
+                LevelUpFlowController flow = FindFirstObjectByType<LevelUpFlowController>();
+                if (flow == null)
+                {
+                    flow = gameObject.AddComponent<LevelUpFlowController>();
+                }
+
+                flow.Bind(
+                    _playerExperience,
+                    playerHealth,
+                    upgradeState,
+                    _playerTransform.GetComponent<PlayerInputHandler>(),
+                    FindFirstObjectByType<WaveSpawner>(),
+                    this,
+                    FindFirstObjectByType<CrosshairCursorController>(),
+                    FindFirstObjectByType<LevelUpPanelController>());
+            }
         }
 
         private void EnsureContainers()
