@@ -31,13 +31,36 @@ namespace Game.HotUpdate
         [Header("引用与基础属性")]
         [SerializeField] private PlayerController _playerController;
         [SerializeField, Min(1f)] private float _maxHealth = 100f;
-        [SerializeField, Min(0f)] private float _invulnerabilityDuration = 0f;
+        [SerializeField, Min(0f)] private float _invulnerabilityDuration = 0.5f;
         [SerializeField] private bool _triggerPlayerHitOnDamage = true;
 
         private bool _isInitialized;
         private bool _isAlive = true;
         private float _currentHealth;
         private float _lastDamageTime = -999f;
+        private float _damageReductionRatio;
+        private float _tempInvulnerableUntilTime = -999f;
+
+        /// <summary>设置当前伤害减免比例（0~0.8，供铁壁反击等觉醒词条调用）。</summary>
+        public void SetDamageReduction(float ratio)
+        {
+            _damageReductionRatio = Mathf.Clamp(ratio, 0f, 0.8f);
+        }
+
+        /// <summary>赋予一段临时无敌时间（供战术滑步等觉醒词条调用）。</summary>
+        public void GrantTemporaryInvulnerability(float duration)
+        {
+            if (duration <= 0f)
+            {
+                return;
+            }
+
+            float targetUntil = Time.time + duration;
+            if (targetUntil > _tempInvulnerableUntilTime)
+            {
+                _tempInvulnerableUntilTime = targetUntil;
+            }
+        }
 
         /// <summary>当前生命值。</summary>
         public float CurrentHealth
@@ -110,9 +133,19 @@ namespace Game.HotUpdate
                 return false;
             }
 
+            if (Time.time < _tempInvulnerableUntilTime)
+            {
+                return false;
+            }
+
             if (_invulnerabilityDuration > 0f && Time.time - _lastDamageTime < _invulnerabilityDuration)
             {
                 return false;
+            }
+
+            if (_damageReductionRatio > 0.0001f)
+            {
+                amount *= (1f - _damageReductionRatio);
             }
 
             _lastDamageTime = Time.time;

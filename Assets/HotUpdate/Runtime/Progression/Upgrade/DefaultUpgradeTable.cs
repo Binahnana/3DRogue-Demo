@@ -144,7 +144,7 @@ namespace Game.HotUpdate
             new UpgradeDefinition(
                 id: UpgradeId.VampiricHarvest,
                 title: "嗜血回收",
-                description: "每击杀 <color=#4ADE80>12</color> 名敌人，回复 <color=#4ADE80>8</color> 点生命值（叠加提升回复量）。",
+                description: "每击杀 <color=#4ADE80>6</color> 名敌人，回复 <color=#4ADE80>8</color> 点生命值（叠加提升回复量）。",
                 category: UpgradeCategory.Survival,
                 rarity: UpgradeRarity.Rare,
                 maxStacks: 3,
@@ -161,7 +161,64 @@ namespace Game.HotUpdate
                 maxStacks: 2,
                 baseWeight: 35,
                 requiredUpgradeId: 0,
-                magnitudePerStack: 1f)
+                magnitudePerStack: 1f),
+
+            // ── 传说觉醒 / 双词条质变 ──
+            new UpgradeDefinition(
+                id: UpgradeId.BulletStorm,
+                title: "弹幕风暴",
+                description: "<color=#FFD166>【觉醒：扇形散射 + 击杀续弹】</color>\n单次开火击杀敌人时返还 <color=#4ADE80>1</color> 发弹药，并使射速提升 <color=#4ADE80>30%</color>（持续 1.5s）。",
+                category: UpgradeCategory.Special,
+                rarity: UpgradeRarity.Legendary,
+                maxStacks: 1,
+                baseWeight: 220,
+                requiredUpgradeId: UpgradeId.FanMultishot,
+                magnitudePerStack: 0.30f,
+                requiredMinStack: 1,
+                requiredUpgradeId2: UpgradeId.KillRefillAmmo,
+                requiredMinStack2: 1),
+
+            new UpgradeDefinition(
+                id: UpgradeId.IronCounter,
+                title: "铁壁反击",
+                description: "<color=#FFD166>【觉醒：坚定装填 + 战术背心】</color>\n换弹期间减伤 <color=#4ADE80>40%</color>，换弹完成时向四周释放 <color=#4ADE80>4.5m</color> 冲击波击退并伤害敌人。",
+                category: UpgradeCategory.Survival,
+                rarity: UpgradeRarity.Legendary,
+                maxStacks: 1,
+                baseWeight: 220,
+                requiredUpgradeId: UpgradeId.SteadfastReload,
+                magnitudePerStack: 35f,
+                requiredMinStack: 1,
+                requiredUpgradeId2: UpgradeId.TacticalVest,
+                requiredMinStack2: 2),
+
+            new UpgradeDefinition(
+                id: UpgradeId.TacticalSlide,
+                title: "战术滑步",
+                description: "<color=#FFD166>【觉醒：轻装疾行 + 敏捷装填】</color>\n开始换弹时爆发加速 <color=#4ADE80>45%</color>（持续 0.8s），并获得 <color=#4ADE80>0.4s</color> 无敌帧。",
+                category: UpgradeCategory.Utility,
+                rarity: UpgradeRarity.Legendary,
+                maxStacks: 1,
+                baseWeight: 220,
+                requiredUpgradeId: UpgradeId.LightFootwork,
+                magnitudePerStack: 0.45f,
+                requiredMinStack: 2,
+                requiredUpgradeId2: UpgradeId.QuickReload,
+                requiredMinStack2: 2),
+
+            new UpgradeDefinition(
+                id: UpgradeId.BloodOverdrive,
+                title: "血沸过载",
+                description: "<color=#FFD166>【觉醒：嗜血回收 + 扩容弹匣】</color>\n满血溢出治疗会转化为弹药伤害加成（最高 <color=#4ADE80>+50%</color>），持续至下次换弹完成。",
+                category: UpgradeCategory.Weapon,
+                rarity: UpgradeRarity.Legendary,
+                maxStacks: 1,
+                baseWeight: 220,
+                requiredUpgradeId: UpgradeId.VampiricHarvest,
+                magnitudePerStack: 0.50f,
+                requiredMinStack: 2,
+                requiredUpgradeId2: UpgradeId.ExpandedMagazine,
+                requiredMinStack2: 2)
         };
 
         /// <summary>获取只读默认词条列表。</summary>
@@ -208,6 +265,8 @@ namespace Game.HotUpdate
                     return "稀有";
                 case UpgradeRarity.Epic:
                     return "史诗";
+                case UpgradeRarity.Legendary:
+                    return "传说";
                 default:
                     return "普通";
             }

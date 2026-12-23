@@ -1240,6 +1240,37 @@ namespace Game.HotUpdate
                     this,
                     FindFirstObjectByType<CrosshairCursorController>(),
                     FindFirstObjectByType<LevelUpPanelController>());
+
+                HealthPickupSpawner pickupSpawner = FindFirstObjectByType<HealthPickupSpawner>();
+                if (pickupSpawner == null)
+                {
+                    pickupSpawner = gameObject.AddComponent<HealthPickupSpawner>();
+                }
+                pickupSpawner.Bind(this, _playerTransform, playerHealth);
+
+                HudUtilityMenuController utilityMenu = HudUtilityMenuFactory.CreateOrFind();
+                if (utilityMenu != null)
+                {
+                    utilityMenu.Bind(
+                        upgradeState,
+                        flow,
+                        _playerTransform.GetComponent<PlayerInputHandler>(),
+                        FindFirstObjectByType<WaveSpawner>(),
+                        this,
+                        FindFirstObjectByType<CrosshairCursorController>());
+                }
+
+                DeathMenuController deathMenu = DeathMenuFactory.CreateOrFind();
+                if (deathMenu != null)
+                {
+                    deathMenu.Bind(
+                        playerHealth,
+                        _playerExperience,
+                        _playerTransform.GetComponent<PlayerInputHandler>(),
+                        FindFirstObjectByType<WaveSpawner>(),
+                        this,
+                        FindFirstObjectByType<CrosshairCursorController>());
+                }
             }
         }
 

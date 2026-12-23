@@ -181,6 +181,40 @@ namespace Game.HotUpdate
                 FindFirstObjectByType<CrosshairCursorController>(),
                 FindFirstObjectByType<LevelUpPanelController>());
 
+            if (ActiveEnemySpawner != null)
+            {
+                HealthPickupSpawner pickupSpawner = FindFirstObjectByType<HealthPickupSpawner>();
+                if (pickupSpawner == null)
+                {
+                    pickupSpawner = gameObject.AddComponent<HealthPickupSpawner>();
+                }
+                pickupSpawner.Bind(ActiveEnemySpawner, CurrentPlayer.transform, CurrentPlayerHealth);
+            }
+
+            HudUtilityMenuController utilityMenu = HudUtilityMenuFactory.CreateOrFind();
+            if (utilityMenu != null)
+            {
+                utilityMenu.Bind(
+                    CurrentPlayerUpgradeState,
+                    ActiveLevelUpFlow,
+                    CurrentPlayer.GetComponent<PlayerInputHandler>(),
+                    ActiveWaveSpawner,
+                    ActiveEnemySpawner,
+                    FindFirstObjectByType<CrosshairCursorController>());
+            }
+
+            DeathMenuController deathMenu = DeathMenuFactory.CreateOrFind();
+            if (deathMenu != null)
+            {
+                deathMenu.Bind(
+                    CurrentPlayerHealth,
+                    CurrentPlayerExperience,
+                    CurrentPlayer.GetComponent<PlayerInputHandler>(),
+                    ActiveWaveSpawner,
+                    ActiveEnemySpawner,
+                    FindFirstObjectByType<CrosshairCursorController>());
+            }
+
             ActiveCamera = Camera.main;
             if (ActiveCamera == null)
             {

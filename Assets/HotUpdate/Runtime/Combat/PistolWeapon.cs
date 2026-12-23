@@ -17,13 +17,13 @@ namespace Game.HotUpdate
         [SerializeField] private int _startingReserveAmmo = 72;
         [SerializeField] private bool _infiniteReserveAmmo = true;
         [SerializeField] private float _fireInterval = 0.22f;
-        [SerializeField] private float _reloadDuration = 1.667f;
+        [SerializeField] private float _reloadDuration = 1.467f;
         [SerializeField] private float _autoReloadDelay = 0.12f;
 
         [Header("弹道与伤害")]
         [SerializeField] private float _bulletSpeed = 55f;
         [SerializeField] private float _maxRange = 45f;
-        [SerializeField] private float _damage = 25f;
+        [SerializeField] private float _damage = 34f;
         [SerializeField] private LayerMask _hitLayerMask = ~0;
         [SerializeField] private BulletProjectile _bulletPrefab;
 
@@ -53,6 +53,8 @@ namespace Game.HotUpdate
         private int _multishotCount = 1;
         private float _multishotSpreadAngle;
         private float _eliteDamageMultiplier = 1f;
+        private float _bonusDamageMultiplier = 1f;
+        private float _bonusFireRateMultiplier = 1f;
 
         private Action<BulletProjectile> _releaseBulletAction;
         private Action<RaycastHit, float> _bulletHitAction;
@@ -174,6 +176,18 @@ namespace Game.HotUpdate
             _eliteDamageMultiplier = Mathf.Max(1f, multiplier);
         }
 
+        /// <summary>动态设置临时额外伤害倍率（供血沸过载等觉醒词条调用）。</summary>
+        public void SetBonusDamageMultiplier(float multiplier)
+        {
+            _bonusDamageMultiplier = Mathf.Max(1f, multiplier);
+        }
+
+        /// <summary>动态设置临时射速倍率（供弹幕风暴等觉醒词条调用）。</summary>
+        public void SetBonusFireRateMultiplier(float multiplier)
+        {
+            _bonusFireRateMultiplier = Mathf.Max(0.1f, multiplier);
+        }
+
         /// <summary>
         /// 立即向当前弹匣补回指定数量子弹（不超过弹匣上限，供击杀续弹等词条调用）。
         /// </summary>
@@ -241,7 +255,8 @@ namespace Game.HotUpdate
             SpawnAndLaunchBullet(muzzlePos, fireDirection);
 
             _currentAmmo--;
-            _nextFireTime = Time.time + _fireInterval;
+            float effectiveInterval = _fireInterval / Mathf.Max(0.1f, _bonusFireRateMultiplier);
+            _nextFireTime = Time.time + effectiveInterval;
 
             TriggerMuzzleFlash();
             PlayClip(_fireClip);
@@ -419,7 +434,7 @@ namespace Game.HotUpdate
                 direction,
                 _bulletSpeed,
                 _maxRange,
-                _damage,
+                _damage * _bonusDamageMultiplier,
                 _hitLayerMask,
                 _releaseBulletAction,
                 _bulletHitAction,

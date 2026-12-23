@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Game.HotUpdate
 {
     /// <summary>
-    /// 玩家局内肉鸽升级状态组件：缓存基础属性快照、维护词条叠加层数并重算写回武器/角色/生命组件。
+    /// 玩家局内肉鸽升级状态组件：缓存基础属性快照、维护词条叠加层数、驱动 4 套双词条觉醒效果并重算写回组件。
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class PlayerUpgradeState : MonoBehaviour
@@ -13,8 +13,21 @@ namespace Game.HotUpdate
         private const float MinReloadDuration = 0.45f;
         private const float MaxMoveSpeed = 8.5f;
         private const float MultishotSpreadPerExtraBullet = 8f;
-        private const int VampiricKillsThreshold = 12;
+
+        private const int VampiricKillsThreshold = 6;
         private const float VampiricHealPerStack = 8f;
+
+        // 觉醒词条参数
+        private const float BulletStormDuration = 1.5f;
+        private const float BulletStormFireRateMultiplier = 1.30f;
+        private const float IronCounterDamageReduction = 0.40f;
+        private const float IronCounterRadius = 4.5f;
+        private const float IronCounterDamage = 35f;
+        private const float TacticalSlideDuration = 0.80f;
+        private const float TacticalSlideSpeedMultiplier = 1.45f;
+        private const float TacticalSlideInvulnDuration = 0.40f;
+        private const float BloodOverdriveMaxBonus = 0.50f;
+        private const float BloodOverdrivePerOverflowHp = 0.02f;
 
         [Header("关联组件（留空时自动获取）")]
         [SerializeField] private PlayerController _playerController;
@@ -24,16 +37,24 @@ namespace Game.HotUpdate
         [SerializeField] private EnemySpawner _enemySpawner;
 
         // 仅使用 int 键，避免热更枚举作为泛型参数触发 HybridCLR AOT 补充问题。
-        private readonly Dictionary<int, int> _stackCounts = new Dictionary<int, int>(16);
+        private readonly Dictionary<int, int> _stackCounts = new Dictionary<int, int>(24);
+        private readonly Collider[] _shockwaveBuffer = new Collider[32];
 
         private int _killsSinceLastHeal;
         private bool _enemySpawnerSubscribed;
+        private bool _weaponSubscribed;
+
+        // 觉醒运行时状态
+        private bool _bulletStormRefundedThisShot;
+        private float _bulletStormTimer;
+        private float _tacticalSlideTimer;
+        private float _bloodOverdriveBonus;
 
         private bool _snapshotCaptured;
         private int _baseMagazineSize = 12;
-        private float _baseDamage = 25f;
+        private float _baseDamage = 34f;
         private float _baseFireInterval = 0.22f;
-        private float _baseReloadDuration = 1.667f;
+        private float _baseReloadDuration = 1.467f;
         private int _basePierceCount;
         private int _baseMultishotCount = 1;
         private float _baseMultishotSpread;
@@ -43,6 +64,41 @@ namespace Game.HotUpdate
         private void Awake()
         {
             EnsureInitialized();
+        }
+
+        private void Update()
+        {
+            float dt = Time.deltaTime;
+            if (dt <= 0f)
+            {
+                return;
+            }
+
+            if (_bulletStormTimer > 0f)
+            {
+                _bulletStormTimer -= dt;
+                if (_bulletStormTimer <= 0f)
+                {
+                    _bulletStormTimer = 0f;
+                    _pistolWeapon?.SetBonusFireRateMultiplier(1f);
+                }
+            }
+
+            if (_tacticalSlideTimer > 0f)
+            {
+                _tacticalSlideTimer -= dt;
+                if (_tacticalSlideTimer <= 0f)
+                {
+                    _tacticalSlideTimer = 0f;
+                    ApplyMoveSpeedStat();
+                }
+            }
+        }
+
+        private void OnDestroy()
+        {
+            UnsubscribeEnemySpawner();
+            UnsubscribeWeaponEvents();
         }
 
         /// <summary>
@@ -57,12 +113,18 @@ namespace Game.HotUpdate
             if (playerController != null) _playerController = playerController;
             if (playerHealth != null) _playerHealth = playerHealth;
             if (playerExperience != null) _playerExperience = playerExperience;
-            if (pistolWeapon != null) _pistolWeapon = pistolWeapon;
+            if (pistolWeapon != null && _pistolWeapon != pistolWeapon)
+            {
+                UnsubscribeWeaponEvents();
+                _pistolWeapon = pistolWeapon;
+            }
 
             if (_playerController == null) _playerController = GetComponent<PlayerController>();
             if (_playerHealth == null) _playerHealth = GetComponent<PlayerHealth>();
             if (_playerExperience == null) _playerExperience = GetComponent<PlayerExperience>();
             if (_pistolWeapon == null) _pistolWeapon = GetComponent<PistolWeapon>();
+
+            SubscribeWeaponEvents();
 
             if (_snapshotCaptured)
             {
@@ -128,7 +190,9 @@ namespace Game.HotUpdate
                 case UpgradeId.FieldBandage:
                     if (_playerHealth != null)
                     {
-                        _playerHealth.Heal(_playerHealth.MaxHealth * def.MagnitudePerStack);
+                        float requested = _playerHealth.MaxHealth * def.MagnitudePerStack;
+                        float healed = _playerHealth.Heal(requested);
+                        TryAccumulateBloodOverdrive(requested - healed);
                     }
                     break;
 
@@ -166,7 +230,14 @@ namespace Game.HotUpdate
 
                 case UpgradeId.VampiricHarvest:
                 case UpgradeId.KillRefillAmmo:
+                case UpgradeId.BulletStorm:
                     EnsureEnemySpawnerSubscribed();
+                    break;
+
+                case UpgradeId.IronCounter:
+                case UpgradeId.TacticalSlide:
+                case UpgradeId.BloodOverdrive:
+                    SubscribeWeaponEvents();
                     break;
             }
 
@@ -174,7 +245,7 @@ namespace Game.HotUpdate
         }
 
         /// <summary>
-        /// 绑定敌人刷怪器以监听击杀事件（供嗜血回收与击杀续弹使用）。
+        /// 绑定敌人刷怪器以监听击杀事件（供嗜血回收、击杀续弹与弹幕风暴使用）。
         /// </summary>
         public void BindEnemySpawner(EnemySpawner spawner)
         {
@@ -196,17 +267,27 @@ namespace Game.HotUpdate
             EnsureInitialized();
             _stackCounts.Clear();
             _killsSinceLastHeal = 0;
+            _bulletStormRefundedThisShot = false;
+            _bulletStormTimer = 0f;
+            _tacticalSlideTimer = 0f;
+            _bloodOverdriveBonus = 0f;
+
+            if (_pistolWeapon != null)
+            {
+                _pistolWeapon.SetBonusDamageMultiplier(1f);
+                _pistolWeapon.SetBonusFireRateMultiplier(1f);
+            }
+
+            if (_playerHealth != null)
+            {
+                _playerHealth.SetDamageReduction(0f);
+            }
 
             ApplyMagazineStat(refillDelta: false);
             ApplyMaxHealthStat(adjustCurrentHealth: false);
             ApplyWeaponDerivedStats();
             ApplyMoveSpeedStat();
             ApplyPlayerDerivedStats();
-        }
-
-        private void OnDestroy()
-        {
-            UnsubscribeEnemySpawner();
         }
 
         private void EnsureEnemySpawnerSubscribed()
@@ -234,12 +315,94 @@ namespace Game.HotUpdate
             _enemySpawnerSubscribed = false;
         }
 
+        private void SubscribeWeaponEvents()
+        {
+            if (_pistolWeapon == null || _weaponSubscribed)
+            {
+                return;
+            }
+
+            _pistolWeapon.OnFired += HandleWeaponFired;
+            _pistolWeapon.OnReloadStarted += HandleReloadStarted;
+            _pistolWeapon.OnReloadCompleted += HandleReloadCompleted;
+            _pistolWeapon.OnReloadCanceled += HandleReloadCanceled;
+            _weaponSubscribed = true;
+        }
+
+        private void UnsubscribeWeaponEvents()
+        {
+            if (_pistolWeapon != null && _weaponSubscribed)
+            {
+                _pistolWeapon.OnFired -= HandleWeaponFired;
+                _pistolWeapon.OnReloadStarted -= HandleReloadStarted;
+                _pistolWeapon.OnReloadCompleted -= HandleReloadCompleted;
+                _pistolWeapon.OnReloadCanceled -= HandleReloadCanceled;
+            }
+
+            _weaponSubscribed = false;
+        }
+
+        private void HandleWeaponFired()
+        {
+            _bulletStormRefundedThisShot = false;
+        }
+
+        private void HandleReloadStarted()
+        {
+            if (GetStackCount(UpgradeId.IronCounter) > 0 && _playerHealth != null)
+            {
+                _playerHealth.SetDamageReduction(IronCounterDamageReduction);
+            }
+
+            if (GetStackCount(UpgradeId.TacticalSlide) > 0)
+            {
+                _tacticalSlideTimer = TacticalSlideDuration;
+                ApplyMoveSpeedStat();
+                _playerHealth?.GrantTemporaryInvulnerability(TacticalSlideInvulnDuration);
+            }
+        }
+
+        private void HandleReloadCompleted()
+        {
+            if (GetStackCount(UpgradeId.IronCounter) > 0)
+            {
+                _playerHealth?.SetDamageReduction(0f);
+                TriggerIronCounterShockwave();
+            }
+
+            if (_bloodOverdriveBonus > 0f)
+            {
+                _bloodOverdriveBonus = 0f;
+                _pistolWeapon?.SetBonusDamageMultiplier(1f);
+            }
+        }
+
+        private void HandleReloadCanceled()
+        {
+            if (GetStackCount(UpgradeId.IronCounter) > 0)
+            {
+                _playerHealth?.SetDamageReduction(0f);
+            }
+        }
+
         private void HandleEnemyKilled(EnemySpawnTracker enemy, int experienceReward, Vector3 deathPosition)
         {
             int refillStacks = GetStackCount(UpgradeId.KillRefillAmmo);
             if (refillStacks > 0 && _pistolWeapon != null)
             {
                 _pistolWeapon.RefillAmmo(refillStacks);
+            }
+
+            if (GetStackCount(UpgradeId.BulletStorm) > 0 && _pistolWeapon != null)
+            {
+                if (!_bulletStormRefundedThisShot)
+                {
+                    _bulletStormRefundedThisShot = true;
+                    _pistolWeapon.RefillAmmo(1);
+                }
+
+                _bulletStormTimer = BulletStormDuration;
+                _pistolWeapon.SetBonusFireRateMultiplier(BulletStormFireRateMultiplier);
             }
 
             int vampiricStacks = GetStackCount(UpgradeId.VampiricHarvest);
@@ -249,8 +412,57 @@ namespace Game.HotUpdate
                 if (_killsSinceLastHeal >= VampiricKillsThreshold)
                 {
                     _killsSinceLastHeal -= VampiricKillsThreshold;
-                    _playerHealth.Heal(VampiricHealPerStack * vampiricStacks);
+                    float requested = VampiricHealPerStack * vampiricStacks;
+                    float healed = _playerHealth.Heal(requested);
+                    TryAccumulateBloodOverdrive(requested - healed);
                 }
+            }
+        }
+
+        private void TryAccumulateBloodOverdrive(float overflowHeal)
+        {
+            if (overflowHeal <= 0.01f || GetStackCount(UpgradeId.BloodOverdrive) <= 0 || _pistolWeapon == null)
+            {
+                return;
+            }
+
+            _bloodOverdriveBonus = Mathf.Min(BloodOverdriveMaxBonus, _bloodOverdriveBonus + overflowHeal * BloodOverdrivePerOverflowHp);
+            _pistolWeapon.SetBonusDamageMultiplier(1f + _bloodOverdriveBonus);
+        }
+
+        private void TriggerIronCounterShockwave()
+        {
+            Vector3 center = transform.position;
+            int hitCount = Physics.OverlapSphereNonAlloc(center, IronCounterRadius, _shockwaveBuffer, ~0, QueryTriggerInteraction.Ignore);
+            Transform selfRoot = transform.root;
+
+            for (int i = 0; i < hitCount; i++)
+            {
+                Collider col = _shockwaveBuffer[i];
+                _shockwaveBuffer[i] = null;
+                if (col == null || (selfRoot != null && col.transform.IsChildOf(selfRoot)))
+                {
+                    continue;
+                }
+
+                IDamageable damageable = col.GetComponentInParent<IDamageable>();
+                if (damageable == null || !damageable.IsAlive)
+                {
+                    continue;
+                }
+
+                Vector3 hitPoint = col.ClosestPoint(center);
+                Vector3 dir = hitPoint - center;
+                dir.y = 0f;
+                dir = dir.sqrMagnitude > 0.0001f ? dir.normalized : transform.forward;
+
+                var info = new DamageInfo(
+                    IronCounterDamage,
+                    hitPoint,
+                    dir,
+                    -dir,
+                    selfRoot != null ? selfRoot.gameObject : gameObject);
+                damageable.TakeDamage(in info);
             }
         }
 
@@ -330,7 +542,8 @@ namespace Game.HotUpdate
             }
 
             int speedStacks = GetStackCount(UpgradeId.LightFootwork);
-            float targetSpeed = Mathf.Min(MaxMoveSpeed, _baseMoveSpeed * (1f + speedStacks * 0.10f));
+            float baseTarget = Mathf.Min(MaxMoveSpeed, _baseMoveSpeed * (1f + speedStacks * 0.10f));
+            float targetSpeed = _tacticalSlideTimer > 0f ? baseTarget * TacticalSlideSpeedMultiplier : baseTarget;
             _playerController.SetMoveSpeed(targetSpeed);
         }
     }

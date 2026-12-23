@@ -48,7 +48,14 @@ namespace Game.HotUpdate
                     continue;
                 }
 
-                if (def.RequiredUpgradeId != 0 && (upgradeState == null || upgradeState.GetStackCount(def.RequiredUpgradeId) <= 0))
+                if (def.RequiredUpgradeId != 0 &&
+                    (upgradeState == null || upgradeState.GetStackCount(def.RequiredUpgradeId) < def.RequiredMinStack))
+                {
+                    continue;
+                }
+
+                if (def.RequiredUpgradeId2 != 0 &&
+                    (upgradeState == null || upgradeState.GetStackCount(def.RequiredUpgradeId2) < def.RequiredMinStack2))
                 {
                     continue;
                 }
@@ -75,8 +82,30 @@ namespace Game.HotUpdate
             {
                 UpgradeDefinition picked = null;
 
+                // 槽位 0 优先保底弹出已解锁的双前置觉醒卡，保证构筑成型正反馈。
+                if (pickedCount == 0)
+                {
+                    s_filtered.Clear();
+                    for (int i = 0; i < s_candidates.Count; i++)
+                    {
+                        if (s_candidates[i].IsEvolution)
+                        {
+                            s_filtered.Add(s_candidates[i]);
+                        }
+                    }
+
+                    if (s_filtered.Count > 0)
+                    {
+                        picked = PickWeighted(s_filtered, healthRatio);
+                        if (picked != null && picked.Rarity >= UpgradeRarity.Rare)
+                        {
+                            needRarityPity = false;
+                        }
+                    }
+                }
+
                 // 槽位 0 优先满足 5 级保底稀有/史诗。
-                if (needRarityPity && !HasRarityAtLeast(results, pickedCount, UpgradeRarity.Rare))
+                if (picked == null && needRarityPity && !HasRarityAtLeast(results, pickedCount, UpgradeRarity.Rare))
                 {
                     s_filtered.Clear();
                     for (int i = 0; i < s_candidates.Count; i++)

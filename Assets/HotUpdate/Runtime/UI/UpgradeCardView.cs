@@ -16,21 +16,26 @@ namespace Game.HotUpdate
 
         public event CardClickedHandler OnCardClicked;
 
-        // 与 PlayerHudController 暗蓝灰冷调体系保持一致。
-        private static readonly Color CommonAccent = new Color(0.580f, 0.639f, 0.722f, 1f);    // #94A3B8
-        private static readonly Color CommonBg = new Color(0.067f, 0.094f, 0.153f, 1f);        // #111827
-        private static readonly Color CommonGlow = new Color(0.796f, 0.835f, 0.882f, 0.07f);   // #CBD5E1
-        private static readonly Color CommonKeyBg = new Color(0.200f, 0.255f, 0.333f, 1f);     // #334155
+        // 统一科幻青灰切角玻璃风格，通过基底染色与顶条色区分稀有度。
+        private static readonly Color CommonAccent = new Color(0.494f, 0.788f, 0.839f, 1f);    // #7EC9D6
+        private static readonly Color CommonBg = new Color(0.110f, 0.250f, 0.300f, 0.92f);
+        private static readonly Color CommonGlow = new Color(0.482f, 0.914f, 0.969f, 0.14f);
+        private static readonly Color CommonKeyBg = new Color(0.160f, 0.360f, 0.420f, 1f);
 
-        private static readonly Color RareAccent = new Color(0.220f, 0.741f, 0.973f, 1f);      // #38BDF8
-        private static readonly Color RareBg = new Color(0.059f, 0.106f, 0.176f, 1f);          // #0F1B2D
-        private static readonly Color RareGlow = new Color(0.220f, 0.741f, 0.973f, 0.12f);     // #38BDF8
-        private static readonly Color RareKeyBg = new Color(0.012f, 0.412f, 0.631f, 1f);       // #0369A1
+        private static readonly Color RareAccent = new Color(0.220f, 0.820f, 1.000f, 1f);      // #38D1FF
+        private static readonly Color RareBg = new Color(0.080f, 0.270f, 0.390f, 0.94f);
+        private static readonly Color RareGlow = new Color(0.220f, 0.820f, 1.000f, 0.18f);
+        private static readonly Color RareKeyBg = new Color(0.080f, 0.450f, 0.650f, 1f);
 
-        private static readonly Color EpicAccent = new Color(0.984f, 0.749f, 0.141f, 1f);      // #FBBF24
-        private static readonly Color EpicBg = new Color(0.122f, 0.094f, 0.051f, 1f);          // #1F180D
-        private static readonly Color EpicGlow = new Color(1.000f, 0.820f, 0.400f, 0.16f);     // #FFD166
-        private static readonly Color EpicKeyBg = new Color(0.706f, 0.325f, 0.035f, 1f);       // #B45309
+        private static readonly Color EpicAccent = new Color(0.984f, 0.784f, 0.259f, 1f);      // #FBC842
+        private static readonly Color EpicBg = new Color(0.230f, 0.210f, 0.130f, 0.94f);
+        private static readonly Color EpicGlow = new Color(1.000f, 0.850f, 0.420f, 0.20f);
+        private static readonly Color EpicKeyBg = new Color(0.580f, 0.400f, 0.080f, 1f);
+
+        private static readonly Color LegendaryAccent = new Color(0.965f, 0.365f, 0.435f, 1f); // #F65D6F
+        private static readonly Color LegendaryBg = new Color(0.280f, 0.110f, 0.160f, 0.95f);
+        private static readonly Color LegendaryGlow = new Color(1.000f, 0.820f, 0.400f, 0.24f);
+        private static readonly Color LegendaryKeyBg = new Color(0.624f, 0.071f, 0.224f, 1f);
 
         [Header("交互与容器组件")]
         [SerializeField] private Button _button;
@@ -329,6 +334,12 @@ namespace Game.HotUpdate
                     bg = EpicBg;
                     glow = EpicGlow;
                     keyBg = EpicKeyBg;
+                    break;
+                case UpgradeRarity.Legendary:
+                    accent = LegendaryAccent;
+                    bg = LegendaryBg;
+                    glow = LegendaryGlow;
+                    keyBg = LegendaryKeyBg;
                     break;
                 default:
                     accent = CommonAccent;

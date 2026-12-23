@@ -41,11 +41,24 @@ namespace Game.HotUpdate
         /// <summary>猎杀精英：对精英与 Boss 伤害 +30%。</summary>
         public const int EliteHunter = 12;
 
-        /// <summary>嗜血回收：每击杀 12 名敌人回复 8 点生命。</summary>
+        /// <summary>嗜血回收：每击杀 6 名敌人回复 8 点生命。</summary>
         public const int VampiricHarvest = 13;
 
         /// <summary>击杀续弹：每次击杀立即为弹匣补回 +1 发子弹。</summary>
         public const int KillRefillAmmo = 14;
+
+        // ── 双词条觉醒/质变词条 ──
+        /// <summary>弹幕风暴（扇形散射 + 击杀续弹）。</summary>
+        public const int BulletStorm = 101;
+
+        /// <summary>铁壁反击（坚定装填 + 战术背心）。</summary>
+        public const int IronCounter = 102;
+
+        /// <summary>战术滑步（轻装疾行 + 敏捷装填）。</summary>
+        public const int TacticalSlide = 103;
+
+        /// <summary>血沸过载（嗜血回收 + 扩容弹匣）。</summary>
+        public const int BloodOverdrive = 104;
     }
 
     /// <summary>
@@ -67,5 +80,6 @@ namespace Game.HotUpdate
         public const int Common = 0;
         public const int Rare = 1;
         public const int Epic = 2;
+        public const int Legendary = 3;
     }
 }
