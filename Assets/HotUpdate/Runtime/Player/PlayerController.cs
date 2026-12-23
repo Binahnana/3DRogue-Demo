@@ -1,17 +1,14 @@
+using Game.HotUpdate.FSM;
 using UnityEngine;
 
 namespace Game.HotUpdate
 {
     /// <summary>
-    /// 俯视角玩家主控制器：负责移动、鼠标瞄准转向、动画参数驱动与武器输入转发。
+    /// 俯视角玩家主控制器：装配并驱动移动/动作双通道并行状态机，对外保持统一的查询与控制接口。
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
     public sealed class PlayerController : MonoBehaviour
     {
-        private static readonly int MoveXHash = Animator.StringToHash("MoveX");
-        private static readonly int MoveYHash = Animator.StringToHash("MoveY");
-        private static readonly int IsDeadHash = Animator.StringToHash("IsDead");
-
         [Header("组件引用")]
         [SerializeField] private CharacterController _characterController;
         [SerializeField] private Animator _animator;
@@ -30,22 +27,57 @@ namespace Game.HotUpdate
         [SerializeField] private float _minAimDistance = 0.35f;
         [SerializeField] private float _aimPlaneHeightOffset = 1.66f;
 
+        [Header("状态参数")]
+        [SerializeField] private float _hitDuration = 0.333f;
+
         private Camera _camera;
-        private Vector3 _horizontalVelocity;
-        private float _verticalVelocity;
-        private bool _isDead;
+        private PlayerAnimatorBridge _animatorBridge;
+        private PlayerStateContext _context;
+        private StateMachine<PlayerLocomotionStateId, PlayerStateContext> _locomotionStateMachine;
+        private StateMachine<PlayerActionStateId, PlayerStateContext> _actionStateMachine;
 
         /// <summary>角色是否处于死亡状态。</summary>
-        public bool IsDead => _isDead;
+        public bool IsDead => _locomotionStateMachine != null && _locomotionStateMachine.CurrentStateId == PlayerLocomotionStateId.Dead;
 
         /// <summary>当前鼠标在瞄准平面上的世界坐标。</summary>
-        public Vector3 AimWorldPoint { get; private set; }
+        public Vector3 AimWorldPoint => _context != null ? _context.AimWorldPoint : transform.position + Vector3.forward * 5f;
 
         /// <summary>当前水平瞄准方向（归一化 XZ 向量）。</summary>
-        public Vector3 AimDirectionXZ { get; private set; } = Vector3.forward;
+        public Vector3 AimDirectionXZ => _context != null ? _context.AimDirectionXZ : Vector3.forward;
 
         /// <summary>当前合成速度。</summary>
-        public Vector3 Velocity => new Vector3(_horizontalVelocity.x, _verticalVelocity, _horizontalVelocity.z);
+        public Vector3 Velocity => _context != null ? _context.Velocity : Vector3.zero;
+
+        /// <summary>当前移动通道状态标识。</summary>
+        public PlayerLocomotionStateId CurrentLocomotionState =>
+            _locomotionStateMachine != null ? _locomotionStateMachine.CurrentStateId : PlayerLocomotionStateId.Idle;
+
+        /// <summary>当前动作通道状态标识。</summary>
+        public PlayerActionStateId CurrentActionState =>
+            _actionStateMachine != null ? _actionStateMachine.CurrentStateId : PlayerActionStateId.Aim;
+
+        /// <summary>移动通道有限状态机。</summary>
+        public StateMachine<PlayerLocomotionStateId, PlayerStateContext> LocomotionStateMachine => _locomotionStateMachine;
+
+        /// <summary>动作通道有限状态机。</summary>
+        public StateMachine<PlayerActionStateId, PlayerStateContext> ActionStateMachine => _actionStateMachine;
+
+        /// <summary>移动通道状态变化事件。</summary>
+        public event StateMachine<PlayerLocomotionStateId, PlayerStateContext>.StateChangedHandler OnLocomotionStateChanged;
+
+        /// <summary>动作通道状态变化事件。</summary>
+        public event StateMachine<PlayerActionStateId, PlayerStateContext>.StateChangedHandler OnActionStateChanged;
+
+        internal float MoveSpeed => _moveSpeed;
+        internal float Acceleration => _acceleration;
+        internal float Deceleration => _deceleration;
+        internal float Gravity => _gravity;
+        internal float GroundedGravity => _groundedGravity;
+        internal float TurnSpeed => _turnSpeed;
+        internal float AnimDampTime => _animDampTime;
+        internal float MinAimDistance => _minAimDistance;
+        internal float AimPlaneHeightOffset => _aimPlaneHeightOffset;
+        internal float HitDuration => _hitDuration;
 
         private void Awake()
         {
@@ -55,23 +87,64 @@ namespace Game.HotUpdate
             if (_weapon == null) _weapon = GetComponent<PistolWeapon>();
             if (_spineAimRig == null) _spineAimRig = GetComponent<PlayerSpineAimRig>();
 
-            Vector3 fwd = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
-            AimDirectionXZ = fwd.sqrMagnitude > 0.0001f ? fwd.normalized : Vector3.forward;
-            AimWorldPoint = transform.position + AimDirectionXZ * 5f;
+            _animatorBridge = new PlayerAnimatorBridge(_animator);
+            _context = new PlayerStateContext(this, _characterController, _inputHandler, _weapon, _spineAimRig, _animatorBridge)
+            {
+                Camera = _camera
+            };
+
+            _locomotionStateMachine = new StateMachine<PlayerLocomotionStateId, PlayerStateContext>(_context, static id => (int)id, 4);
+            _locomotionStateMachine
+                .AddState(new PlayerIdleState())
+                .AddState(new PlayerMoveState())
+                .AddState(new PlayerLocomotionDeadState());
+
+            _actionStateMachine = new StateMachine<PlayerActionStateId, PlayerStateContext>(_context, static id => (int)id, 6);
+            _actionStateMachine
+                .AddState(new PlayerAimState())
+                .AddState(new PlayerShootState())
+                .AddState(new PlayerReloadState())
+                .AddState(new PlayerHitState())
+                .AddState(new PlayerActionDeadState());
+
+            _context.LocomotionStateMachine = _locomotionStateMachine;
+            _context.ActionStateMachine = _actionStateMachine;
+
+            _locomotionStateMachine.OnStateChanged += HandleLocomotionStateChanged;
+            _actionStateMachine.OnStateChanged += HandleActionStateChanged;
+
+            _context.InitializeAimPose();
+            _locomotionStateMachine.Start(PlayerLocomotionStateId.Idle);
+            _actionStateMachine.Start(PlayerActionStateId.Aim);
         }
 
         private void Update()
         {
-            if (_isDead)
+            float dt = Time.deltaTime;
+            _locomotionStateMachine?.Update(dt);
+            _actionStateMachine?.Update(dt);
+        }
+
+        private void FixedUpdate()
+        {
+            float fdt = Time.fixedDeltaTime;
+            _locomotionStateMachine?.FixedUpdate(fdt);
+            _actionStateMachine?.FixedUpdate(fdt);
+        }
+
+        private void OnDestroy()
+        {
+            if (_locomotionStateMachine != null)
             {
-                return;
+                _locomotionStateMachine.OnStateChanged -= HandleLocomotionStateChanged;
+                _locomotionStateMachine.Stop(notifyExit: false);
             }
 
-            float dt = Time.deltaTime;
-            UpdateAim(dt);
-            UpdateMovement(dt);
-            UpdateAnimator(dt);
-            ForwardWeaponInput();
+            if (_actionStateMachine != null)
+            {
+                _actionStateMachine.OnStateChanged -= HandleActionStateChanged;
+                _actionStateMachine.Stop(notifyExit: false);
+            }
         }
 
         /// <summary>
@@ -80,6 +153,10 @@ namespace Game.HotUpdate
         public void SetCamera(Camera cam)
         {
             _camera = cam;
+            if (_context != null)
+            {
+                _context.Camera = cam;
+            }
         }
 
         /// <summary>
@@ -87,169 +164,50 @@ namespace Game.HotUpdate
         /// </summary>
         public void SetDead(bool isDead)
         {
-            if (_isDead == isDead)
+            if (IsDead == isDead)
             {
                 return;
-            }
-
-            _isDead = isDead;
-
-            if (_animator != null)
-            {
-                _animator.SetBool(IsDeadHash, isDead);
-                if (isDead)
-                {
-                    _animator.SetFloat(MoveXHash, 0f);
-                    _animator.SetFloat(MoveYHash, 0f);
-                }
-            }
-
-            if (_inputHandler != null)
-            {
-                _inputHandler.InputEnabled = !isDead;
-            }
-
-            if (_spineAimRig != null)
-            {
-                _spineAimRig.SetCompensationEnabled(!isDead);
-            }
-
-            if (_weapon != null)
-            {
-                _weapon.SetCombatEnabled(!isDead);
-                if (isDead)
-                {
-                    _weapon.CancelReload();
-                }
             }
 
             if (isDead)
             {
-                _horizontalVelocity = Vector3.zero;
+                _locomotionStateMachine?.ChangeState(PlayerLocomotionStateId.Dead);
+                _actionStateMachine?.ChangeState(PlayerActionStateId.Dead);
+            }
+            else
+            {
+                _locomotionStateMachine?.ChangeState(PlayerLocomotionStateId.Idle);
+                _actionStateMachine?.ChangeState(PlayerActionStateId.Aim);
             }
         }
 
-        private void UpdateAim(float dt)
+        /// <summary>
+        /// 触发受击硬直动作状态（死亡状态下忽略）。
+        /// </summary>
+        /// <param name="durationOverride">可选的受击时长覆盖值（秒）。</param>
+        public void TriggerHit(float? durationOverride = null)
         {
-            Camera cam = _camera != null ? _camera : Camera.main;
-            if (cam == null || _inputHandler == null)
+            if (IsDead || _actionStateMachine == null)
             {
                 return;
             }
 
-            float aimPlaneY = transform.position.y + _aimPlaneHeightOffset;
-            var aimPlane = new Plane(Vector3.up, new Vector3(0f, aimPlaneY, 0f));
-            Ray ray = cam.ScreenPointToRay(_inputHandler.PointerScreenPosition);
-
-            if (!aimPlane.Raycast(ray, out float enterDistance))
+            if (durationOverride.HasValue && _context != null)
             {
-                return;
+                _context.SetPendingHitDuration(durationOverride.Value);
             }
 
-            AimWorldPoint = ray.GetPoint(enterDistance);
-            Vector3 toAim = AimWorldPoint - transform.position;
-            toAim.y = 0f;
-
-            if (toAim.sqrMagnitude < _minAimDistance * _minAimDistance)
-            {
-                return;
-            }
-
-            AimDirectionXZ = toAim.normalized;
-            Quaternion targetRotation = Quaternion.LookRotation(AimDirectionXZ, Vector3.up);
-            transform.rotation = Quaternion.RotateTowards(transform.rotation, targetRotation, _turnSpeed * dt);
+            _actionStateMachine.ChangeState(PlayerActionStateId.Hit, allowReenter: true);
         }
 
-        private void UpdateMovement(float dt)
+        private void HandleLocomotionStateChanged(PlayerLocomotionStateId previousState, PlayerLocomotionStateId currentState)
         {
-            Vector2 moveInput = _inputHandler != null ? _inputHandler.MoveInput : Vector2.zero;
-            Vector3 desiredDirection = ComputeWorldMoveDirection(moveInput);
-            Vector3 targetVelocity = desiredDirection * _moveSpeed;
-
-            float rate = desiredDirection.sqrMagnitude > 0.0001f ? _acceleration : _deceleration;
-            _horizontalVelocity = Vector3.MoveTowards(_horizontalVelocity, targetVelocity, rate * dt);
-
-            if (_characterController != null)
-            {
-                if (_characterController.isGrounded && _verticalVelocity < 0f)
-                {
-                    _verticalVelocity = _groundedGravity;
-                }
-                else
-                {
-                    _verticalVelocity += _gravity * dt;
-                }
-
-                Vector3 motion = new Vector3(_horizontalVelocity.x, _verticalVelocity, _horizontalVelocity.z) * dt;
-                _characterController.Move(motion);
-            }
+            OnLocomotionStateChanged?.Invoke(previousState, currentState);
         }
 
-        private Vector3 ComputeWorldMoveDirection(Vector2 moveInput)
+        private void HandleActionStateChanged(PlayerActionStateId previousState, PlayerActionStateId currentState)
         {
-            if (moveInput.sqrMagnitude < 0.0001f)
-            {
-                return Vector3.zero;
-            }
-
-            Camera cam = _camera != null ? _camera : Camera.main;
-            Vector3 forward = Vector3.forward;
-            Vector3 right = Vector3.right;
-
-            if (cam != null)
-            {
-                Vector3 camFwd = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up);
-                Vector3 camRight = Vector3.ProjectOnPlane(cam.transform.right, Vector3.up);
-                if (camFwd.sqrMagnitude > 0.0001f) forward = camFwd.normalized;
-                if (camRight.sqrMagnitude > 0.0001f) right = camRight.normalized;
-            }
-
-            Vector3 dir = forward * moveInput.y + right * moveInput.x;
-            if (dir.sqrMagnitude > 1f)
-            {
-                dir.Normalize();
-            }
-
-            return dir;
-        }
-
-        private void UpdateAnimator(float dt)
-        {
-            if (_animator == null)
-            {
-                return;
-            }
-
-            Vector2 moveInput = _inputHandler != null ? _inputHandler.MoveInput : Vector2.zero;
-            if (moveInput.sqrMagnitude < 0.0001f && _horizontalVelocity.sqrMagnitude < 0.0004f)
-            {
-                _animator.SetFloat(MoveXHash, 0f, _animDampTime, dt);
-                _animator.SetFloat(MoveYHash, 0f, _animDampTime, dt);
-                return;
-            }
-
-            float invSpeed = _moveSpeed > 0.0001f ? 1f / _moveSpeed : 0f;
-            Vector3 localVel = transform.InverseTransformDirection(_horizontalVelocity * invSpeed);
-            _animator.SetFloat(MoveXHash, Mathf.Clamp(localVel.x, -1f, 1f), _animDampTime, dt);
-            _animator.SetFloat(MoveYHash, Mathf.Clamp(localVel.z, -1f, 1f), _animDampTime, dt);
-        }
-
-        private void ForwardWeaponInput()
-        {
-            if (_inputHandler == null || _weapon == null)
-            {
-                return;
-            }
-
-            if (_inputHandler.ReloadPressedThisFrame)
-            {
-                _weapon.TryStartReload();
-            }
-
-            if (_inputHandler.IsFireHeld || _inputHandler.FirePressedThisFrame)
-            {
-                _weapon.TryFire(AimWorldPoint);
-            }
+            OnActionStateChanged?.Invoke(previousState, currentState);
         }
     }
 }

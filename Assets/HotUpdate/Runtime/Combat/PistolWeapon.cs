@@ -5,16 +5,12 @@ using UnityEngine;
 namespace Game.HotUpdate
 {
     /// <summary>
-    /// 手枪武器系统：管理开火冷却、弹匣/备弹、自动与手动换弹、内建枪口闪光与子弹对象池。
+    /// 手枪武器系统：管理弹药状态、开火冷却、子弹对象池与音画表现；换弹计时与自动换弹策略由玩家动作状态机驱动。
     /// </summary>
     public sealed class PistolWeapon : MonoBehaviour
     {
-        private static readonly int ShootHash = Animator.StringToHash("Shoot");
-        private static readonly int ReloadHash = Animator.StringToHash("Reload");
-
         [Header("基础引用")]
         [SerializeField] private Transform _muzzlePoint;
-        [SerializeField] private Animator _animator;
 
         [Header("弹药与射速")]
         [SerializeField] private int _magazineSize = 12;
@@ -52,9 +48,6 @@ namespace Game.HotUpdate
         private bool _combatEnabled = true;
         private bool _isReloading;
         private float _nextFireTime;
-        private float _reloadTimer;
-        private bool _autoReloadPending;
-        private float _autoReloadTimer;
         private float _nextEmptyClickTime;
 
         private Action<BulletProjectile> _releaseBulletAction;
@@ -69,11 +62,35 @@ namespace Game.HotUpdate
         /// <summary>当前备弹数量。</summary>
         public int ReserveAmmo => _reserveAmmo;
 
+        /// <summary>武器战斗能力是否已启用。</summary>
+        public bool CombatEnabled => _combatEnabled;
+
+        /// <summary>弹匣内是否仍有子弹。</summary>
+        public bool HasAmmo => _currentAmmo > 0;
+
         /// <summary>是否正在换弹。</summary>
         public bool IsReloading => _isReloading;
 
+        /// <summary>开火冷却是否已就绪。</summary>
+        public bool IsFireCooldownReady => Time.time >= _nextFireTime;
+
         /// <summary>当前时刻是否允许发射。</summary>
-        public bool CanFire => _combatEnabled && !_isReloading && Time.time >= _nextFireTime && _currentAmmo > 0;
+        public bool CanFire => _combatEnabled && !_isReloading && IsFireCooldownReady && _currentAmmo > 0;
+
+        /// <summary>当前是否满足开始换弹的条件。</summary>
+        public bool CanStartReload => _combatEnabled && !_isReloading && _currentAmmo < _magazineSize && (_infiniteReserveAmmo || _reserveAmmo > 0);
+
+        /// <summary>当前是否满足自动换弹的条件。</summary>
+        public bool CanAutoReload => _combatEnabled && !_isReloading && _currentAmmo <= 0 && (_infiniteReserveAmmo || _reserveAmmo > 0);
+
+        /// <summary>开火间隔（秒）。</summary>
+        public float FireInterval => _fireInterval;
+
+        /// <summary>换弹持续时长（秒）。</summary>
+        public float ReloadDuration => _reloadDuration;
+
+        /// <summary>空弹匣自动换弹延迟（秒）。</summary>
+        public float AutoReloadDelay => _autoReloadDelay;
 
         /// <summary>枪口世界高度（用于鼠标瞄准平面计算）。</summary>
         public float MuzzleHeight => _muzzlePoint != null ? _muzzlePoint.position.y : transform.position.y + 1.35f;
@@ -92,15 +109,6 @@ namespace Game.HotUpdate
             _releaseBulletAction = ReturnBulletToPool;
             _bulletHitAction = HandleBulletHit;
 
-            if (_animator == null)
-            {
-                _animator = GetComponent<Animator>();
-                if (_animator == null)
-                {
-                    _animator = GetComponentInChildren<Animator>();
-                }
-            }
-
             ResolveMuzzlePointFallback();
             EnsureMuzzleFlashSetup();
             EnsurePoolContainer();
@@ -116,40 +124,12 @@ namespace Game.HotUpdate
 
         private void Update()
         {
-            float dt = Time.deltaTime;
-
             if (_muzzleLightTimer > 0f)
             {
-                _muzzleLightTimer -= dt;
+                _muzzleLightTimer -= Time.deltaTime;
                 if (_muzzleLightTimer <= 0f && _muzzleFlashLight != null)
                 {
                     _muzzleFlashLight.enabled = false;
-                }
-            }
-
-            if (!_combatEnabled)
-            {
-                return;
-            }
-
-            if (_isReloading)
-            {
-                _reloadTimer -= dt;
-                if (_reloadTimer <= 0f)
-                {
-                    CompleteReload();
-                }
-
-                return;
-            }
-
-            if (_autoReloadPending)
-            {
-                _autoReloadTimer -= dt;
-                if (_autoReloadTimer <= 0f)
-                {
-                    _autoReloadPending = false;
-                    TryStartReload();
                 }
             }
         }
@@ -166,7 +146,7 @@ namespace Game.HotUpdate
         }
 
         /// <summary>
-        /// 启用或禁用武器战斗能力（禁用时自动取消换弹与自动换弹）。
+        /// 启用或禁用武器战斗能力（禁用时自动取消当前换弹状态）。
         /// </summary>
         public void SetCombatEnabled(bool enabled)
         {
@@ -189,18 +169,7 @@ namespace Game.HotUpdate
 
             if (_currentAmmo <= 0)
             {
-                if (Time.time >= _nextEmptyClickTime)
-                {
-                    _nextEmptyClickTime = Time.time + _fireInterval;
-                    PlayClip(_emptyClip);
-                }
-
-                if (!_autoReloadPending && CanStartReload())
-                {
-                    _autoReloadPending = true;
-                    _autoReloadTimer = _autoReloadDelay;
-                }
-
+                TryPlayEmptyClick();
                 return false;
             }
 
@@ -227,83 +196,61 @@ namespace Game.HotUpdate
             TriggerMuzzleFlash();
             PlayClip(_fireClip);
 
-            if (_animator != null)
-            {
-                _animator.ResetTrigger(ShootHash);
-                _animator.SetTrigger(ShootHash);
-            }
-
             OnFired?.Invoke();
             OnAmmoChanged?.Invoke(_currentAmmo, _reserveAmmo);
-
-            if (_currentAmmo <= 0 && CanStartReload())
-            {
-                _autoReloadPending = true;
-                _autoReloadTimer = _autoReloadDelay;
-            }
-
             return true;
         }
 
         /// <summary>
-        /// 尝试开始换弹。
+        /// 在空弹匣且音效冷却就绪时播放空枪音效。
         /// </summary>
-        public bool TryStartReload()
+        public bool TryPlayEmptyClick()
         {
-            if (!CanStartReload())
+            if (!_combatEnabled || _isReloading || _currentAmmo > 0 || Time.time < _nextEmptyClickTime)
             {
                 return false;
             }
 
-            _autoReloadPending = false;
-            _isReloading = true;
-            _reloadTimer = Mathf.Max(0.05f, _reloadDuration);
+            _nextEmptyClickTime = Time.time + _fireInterval;
+            PlayClip(_emptyClip);
+            return true;
+        }
 
-            if (_animator != null)
+        /// <summary>
+        /// 开始换弹流程（仅置状态、播音效并派发事件，倒计时由外部状态机驱动）。
+        /// </summary>
+        public bool BeginReload()
+        {
+            if (!CanStartReload)
             {
-                _animator.ResetTrigger(ReloadHash);
-                _animator.SetTrigger(ReloadHash);
+                return false;
             }
 
+            _isReloading = true;
             PlayClip(_reloadClip);
             OnReloadStarted?.Invoke();
             return true;
         }
 
         /// <summary>
-        /// 取消当前换弹与待执行的自动换弹。
+        /// 尝试开始换弹（兼容旧签名，转发至 <see cref="BeginReload"/>）。
         /// </summary>
-        public void CancelReload()
+        public bool TryStartReload()
         {
-            _autoReloadPending = false;
-            _autoReloadTimer = 0f;
+            return BeginReload();
+        }
+
+        /// <summary>
+        /// 完成当前换弹并补满弹匣。
+        /// </summary>
+        public void CompleteReload()
+        {
             if (!_isReloading)
             {
                 return;
             }
 
             _isReloading = false;
-            _reloadTimer = 0f;
-            if (_animator != null)
-            {
-                _animator.ResetTrigger(ReloadHash);
-            }
-        }
-
-        private bool CanStartReload()
-        {
-            if (!_combatEnabled || _isReloading || _currentAmmo >= _magazineSize)
-            {
-                return false;
-            }
-
-            return _infiniteReserveAmmo || _reserveAmmo > 0;
-        }
-
-        private void CompleteReload()
-        {
-            _isReloading = false;
-            _reloadTimer = 0f;
 
             int needed = _magazineSize - _currentAmmo;
             if (needed > 0)
@@ -322,6 +269,19 @@ namespace Game.HotUpdate
 
             OnReloadCompleted?.Invoke();
             OnAmmoChanged?.Invoke(_currentAmmo, _reserveAmmo);
+        }
+
+        /// <summary>
+        /// 取消当前换弹状态。
+        /// </summary>
+        public void CancelReload()
+        {
+            if (!_isReloading)
+            {
+                return;
+            }
+
+            _isReloading = false;
         }
 
         private void SpawnAndLaunchBullet(Vector3 origin, Vector3 direction)
