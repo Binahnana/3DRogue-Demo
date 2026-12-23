@@ -8,10 +8,12 @@
 - `Assets/HotUpdate/Runtime/`（`HotUpdate.asmdef`，命名空间 `Game.HotUpdate`）：所有玩法业务代码放于此目录，不手写 `.meta`，通过 Unity 刷新自动生成。
   - `FSM/`（命名空间 `Game.HotUpdate.FSM`）：通用有限状态机基础层（`IState`、`StateBase`、`StateMachine`），供玩家、后续敌人与 NPC 复用。
   - `Player/`：玩家控制器、输入、脊柱瞄准补偿、动画桥接（`PlayerAnimatorBridge`）、上下文（`PlayerStateContext`）及 `States/Locomotion/`、`States/Action/` 双通道状态类。
-  - `Combat/`：武器与弹道（`PistolWeapon`、`BulletProjectile`）。
-  - `Enemy/`：持续慢速刷怪器（`EnemySpawner`）、配置条目（`EnemySpawnEntry`）、对象池生命周期接口（`ISpawnedEnemy`）与击杀/回收追踪器（`EnemySpawnTracker`）。
+  - `Combat/`：通用伤害接口（`IDamageable`、`DamageInfo`）、武器与弹道（`PistolWeapon`、`BulletProjectile`）；`PistolWeapon` 命中后自动查找 `IDamageable` 扣血并派发 `OnBulletHit`。
+  - `Enemy/`：持续慢速刷怪器（`EnemySpawner`）、配置条目（`EnemySpawnEntry`）、对象池生命周期接口（`ISpawnedEnemy`）、追踪器（`EnemySpawnTracker`），以及 `Zombie/` 单通道僵尸状态机（`ZombieController`、`ZombieStateContext`、`ZombieAnimatorBridge` 与 `States/` 5 状态类）。
   - `Progression/`：玩家经验值与肉鸽升级成长组件（`PlayerExperience`）。
-  - `Camera/`、`Core/`：俯视角跟随摄像机（`TopDownCamera`）与会话引导（`GameSession`）。
+  - `VFX/Blood/`：偏写实暗红血液表现系统（`BloodEffectManager` 环形池化 URP Decal 与 3D 血肉音效、`BloodDecalInstance`、`ZombieBloodFeedback`、`PlayerDamageVignetteHUD`）；`HotUpdate.asmdef` 已补充引用 `Unity.RenderPipelines.Universal.Runtime` 与 `UnityEngine.UI`。
+  - `Camera/`、`Core/`：俯视角中心死区跟随摄像机套件（`TopDownCamera`、`CameraDeadZoneSettings`、`CameraDeadZoneSolver`、`CameraWorldBounds`、可选调试叠加层 `CameraDeadZoneDebugOverlay`）与会话引导（`GameSession`）。
+- `Assets/Tests/PlayMode/`（`Game.Tests.PlayMode.asmdef`，受 `UNITY_INCLUDE_TESTS` 约束不打入热更包）：PlayMode 集成测试，可通过 Unity MCP `test_run`（`mode: "playmode"`）运行。
 
 ## 角色状态机约定
 
@@ -29,9 +31,26 @@
 - **持续慢速刷怪与对象池复用**：`EnemySpawner` 默认按 3s 起步、随生存时长渐进加速与抬高同屏上限，支持 Inspector 直绑 Prefab 优先、未绑定时回退 `ResourceCenter.LoadAssetAsync<GameObject>` 双模式，并支持 `SetSpawningPaused(true)` 对接后续肉鸽升级三选一暂停。
 - **未来敌人 AI / 血量接入协议**：敌人组件实现 `ISpawnedEnemy`（`OnSpawnedFromPool(EnemySpawnContext)` / `OnDespawnedToPool()`）即可零耦合拿到目标玩家、难度倍率与追踪器；敌人死亡时调用 `EnemySpawnTracker.NotifyKilled()` 自动扣减存活数、回池、结算经验并派发 `EnemySpawner.OnEnemyKilled`（若改掉落经验宝石，可将 `_grantExpOnEnemyKilled` 设为 `false` 并监听 `OnEnemyKilled` 在 `deathPosition` 生成掉落物）。
 - **经验值与升级队列**：`PlayerExperience` 由 `GameSession`（或直开场景时的 `EnemySpawner`）自动补挂在玩家身上，支持单次跨多级升级、`PendingLevelUpCount` / `ConsumePendingLevelUp()` 待选卡队列及经验获取倍率词条（`ResetProgression()` 默认还原局内倍率）。
+- **Zombie 状态机与导航装配**：
+  - `ZombieController` 实现 `ISpawnedEnemy` 与 `IDamageable`，驱动单通道 5 状态机（`Idle` / `Chase` / `Attack` / `Hit` / `Dead`），由 `ZombieAnimatorBridge` 统一驱动 `Assets/Resource/Animator/ZombieAnimator.controller`（参数：`MoveSpeed`、`Attack`、`Hit`、`IsDead`；当前使用 Humanoid 占位动作，可直接替换为专属僵尸 Clip）。
+  - 寻路支持 **NavMeshAgent 优先 + 无 NavMesh 安全 XZ 降级移动**；`SampleScene` 的 `Navigation` 节点挂载 `NavMeshSurface`（烘焙数据位于 `Assets/Scenes/SampleScene/NavMesh-Navigation.asset`），修改地图障碍后需重新烘焙（注意临时排除 `Player` 碰撞体避免挖洞）。
+  - `ZombieDeadState` 先禁用寻路/碰撞体并派发 `OnDied`，待死亡延迟后调用 `EnemySpawnTracker.NotifyKilled()` 回池与结算经验；复用时在 `OnSpawnedFromPool` 中满血、恢复碰撞体、Warp NavMesh 并 `SnapToLocomotionImmediate()` 复位动画姿态。
+
+## 俯视角中心死区摄像机约定
+
+- **双锚点分离架构**：`TopDownCamera` 将**逻辑死区锚点**（`_deadZoneAnchor`，由无 GC 静态求解器 `CameraDeadZoneSolver` 驱动）与**平滑焦点**（`_smoothedFocus`）分离，确保玩家在死区内移动时相机零漂移、越界时贴边推框且停步不过冲；支持矩形/圆形、世界 XZ/视口占比双模式、硬边界防出屏、可选静止自动回中与 `CameraWorldBounds` 地图裁剪。
+- **瞄准前瞻防死区微动**：`TopDownCamera` 计算鼠标瞄准前瞻时以 `_deadZoneAnchor`（而非玩家瞬时位置）为基准，避免鼠标不动时玩家在死区内移动触发相机微动。
+- **场景与会话双入口兼容**：`SampleScene` 的 `/Main Camera` 已挂载 `TopDownCamera` 并绑定 `/Player`（同时开启 `_autoFindPlayer`）；经 `BootScene` -> `GameSession` 启动时会复用已有组件并调用 `SetTarget` + `SnapToTarget()`。修改 `TopDownCamera` 时保留既有 `[SerializeField]` 字段与公开签名。
+
+## 血液表现与 URP Decal 约定
+
+- **URP Decal 渲染配置**：`Assets/Settings/PC_Renderer.asset` 与 `Mobile_Renderer.asset` 均已启用 `DecalRendererFeature`（`Automatic` / `AlbedoNormal`）。本项目 URP 17.3 原生 Decal Shader 名称为 `Shader Graphs/Decal`，其纹理属性为 `Base_Map`、`Normal_Map`、`Normal_Blend` 与 `_DrawOrder`（**不是** `_BaseMap`）。
+- **低耦合血液联动与环形上限**：`ZombieController.OnHitEffect`（自定义委托）与 `OnDied` 由 `Zombie.prefab` 上的 `ZombieBloodFeedback` 桥接至场景级 `BloodEffectManager`，采用薄投影盒（地面深 `0.22m`、墙面深 `0.30m`）防止血迹糊满路过角色全身，并通过 `_maxActiveDecals` 环形上限淘汰最旧血迹实现零 GC。
+- **受击血雾 HUD**：`SampleScene` 现有 `Canvas` 下 `PlayerDamageVignette` 挂载 `PlayerDamageVignetteHUD`（全屏拉伸、`raycastTarget = false`、默认 `_tintColor = Color.white` 避免压黑暗红贴图、`alpha = 0` 时自动关闭 `Image` 防 Overdraw），直开场景自动找玩家、`BootScene` 入口由 `GameSession` 显式调用 `BindPlayer`。
 
 ## HybridCLR 与序列化避坑
 
-- **禁止在 `HotUpdate` 中以热更枚举作为 AOT 泛型值类型参数**：例如 `Dictionary<HotEnum, T>`、`EqualityComparer<HotEnum>`、`Action<HotEnum, HotEnum>` 可能在真机 IL2CPP 下引发 AOT 泛型补充元数据问题。`StateMachine<TStateId, TContext>` 已通过 `keySelector` 映射为 `int` 键配合 `Dictionary<int, ...>` 以及自定义委托 `StateChangedHandler` 规避该问题，扩展状态机时请保持此模式。
+- **禁止在 `HotUpdate` 中以热更枚举或值类型作为 AOT 泛型参数**：例如 `Dictionary<HotEnum, T>`、`EqualityComparer<HotEnum>`、`Action<HotEnum, HotEnum>` 或 `Action<DamageInfo>` 可能在真机 IL2CPP 下引发 AOT 泛型补充元数据问题。`StateMachine<TStateId, TContext>` 已通过 `keySelector` 映射为 `int` 键配合 `Dictionary<int, ...>` 以及自定义委托规避该问题，扩展状态机与事件时请保持此模式。
+- **保持 `Assets/Resource/Prefab/` 下 YooAsset 地址唯一**：`BundleCollectorSetting` 对 `Assets/Resource/Prefab` 使用 `AddressByFileName` 且开启 `SupportExtensionless`，该目录**仅放置 `.prefab` 资产**，切勿将同名的 `.fbx` 模型直接放于此目录（`Zombie.fbx` 已保 GUID 移回原模型目录），否则会与 `Zombie.prefab` 产生 `"Zombie"` 地址冲突。
 - **保持 `Player.prefab` 序列化兼容**：修改 `PlayerController` 或 `PistolWeapon` 时，避免重命名或删除已有 `[SerializeField]` 字段，防止 `Assets/Resource/Prefab/Player.prefab` 丢失引用。
 - **状态机生命周期销毁**：`MonoBehaviour.OnDestroy` 中停止状态机应调用 `Stop(notifyExit: false)`，避免死亡状态下销毁对象时触发 `Dead.OnExit` 产生复活副作用。

@@ -110,6 +110,12 @@ namespace Game.HotUpdate
                 }
             }
 
+            var damageVignette = FindFirstObjectByType<PlayerDamageVignetteHUD>();
+            if (damageVignette != null)
+            {
+                damageVignette.BindPlayer(CurrentPlayer);
+            }
+
             ActiveCamera = Camera.main;
             if (ActiveCamera == null)
             {

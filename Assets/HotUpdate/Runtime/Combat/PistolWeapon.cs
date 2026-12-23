@@ -330,6 +330,31 @@ namespace Game.HotUpdate
 
         private void HandleBulletHit(RaycastHit hit, float damage)
         {
+            if (hit.collider != null)
+            {
+                IDamageable damageable = hit.collider.GetComponentInParent<IDamageable>();
+                if (damageable != null && damageable.IsAlive)
+                {
+                    Vector3 origin = _muzzlePoint != null ? _muzzlePoint.position : transform.position;
+                    Vector3 hitDirection = hit.point - origin;
+                    hitDirection.y = 0f;
+                    if (hitDirection.sqrMagnitude < 0.0001f)
+                    {
+                        hitDirection = -hit.normal;
+                        hitDirection.y = 0f;
+                    }
+
+                    hitDirection = hitDirection.sqrMagnitude > 0.0001f ? hitDirection.normalized : transform.forward;
+                    var damageInfo = new DamageInfo(
+                        damage,
+                        hit.point,
+                        hitDirection,
+                        hit.normal,
+                        transform.root != null ? transform.root.gameObject : gameObject);
+                    damageable.TakeDamage(in damageInfo);
+                }
+            }
+
             OnBulletHit?.Invoke(hit, damage);
         }
 
