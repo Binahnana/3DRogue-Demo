@@ -19,6 +19,12 @@ namespace Game.HotUpdate
         /// <summary>当前会话的玩家控制器。</summary>
         public PlayerController CurrentPlayer { get; private set; }
 
+        /// <summary>当前会话的玩家经验与肉鸽成长组件。</summary>
+        public PlayerExperience CurrentPlayerExperience { get; private set; }
+
+        /// <summary>当前会话绑定的敌人刷怪控制器。</summary>
+        public EnemySpawner ActiveEnemySpawner { get; private set; }
+
         /// <summary>当前会话绑定的主摄像机。</summary>
         public Camera ActiveCamera { get; private set; }
 
@@ -88,6 +94,22 @@ namespace Game.HotUpdate
                 }
             }
 
+            CurrentPlayerExperience = CurrentPlayer.GetComponent<PlayerExperience>();
+            if (CurrentPlayerExperience == null)
+            {
+                CurrentPlayerExperience = CurrentPlayer.gameObject.AddComponent<PlayerExperience>();
+            }
+
+            ActiveEnemySpawner = FindFirstObjectByType<EnemySpawner>();
+            if (ActiveEnemySpawner != null)
+            {
+                ActiveEnemySpawner.BindTarget(CurrentPlayer.transform, CurrentPlayer, CurrentPlayerExperience);
+                if (!ActiveEnemySpawner.IsRunning)
+                {
+                    ActiveEnemySpawner.StartSpawning();
+                }
+            }
+
             ActiveCamera = Camera.main;
             if (ActiveCamera == null)
             {
@@ -113,7 +135,7 @@ namespace Game.HotUpdate
 
             IsReady = true;
             _initCoroutine = null;
-            Debug.Log($"[GameSession] 初始化完成！Player={CurrentPlayer.name}, Camera={(ActiveCamera != null ? ActiveCamera.name : "null")}");
+            Debug.Log($"[GameSession] 初始化完成！Player={CurrentPlayer.name}, Camera={(ActiveCamera != null ? ActiveCamera.name : "null")}, Spawner={(ActiveEnemySpawner != null ? ActiveEnemySpawner.name : "none")}");
         }
 
         private void OnDestroy()
