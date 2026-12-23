@@ -19,6 +19,9 @@ namespace Game.HotUpdate
         /// <summary>当前会话的玩家控制器。</summary>
         public PlayerController CurrentPlayer { get; private set; }
 
+        /// <summary>当前会话的玩家生命值组件。</summary>
+        public PlayerHealth CurrentPlayerHealth { get; private set; }
+
         /// <summary>当前会话的玩家经验与肉鸽成长组件。</summary>
         public PlayerExperience CurrentPlayerExperience { get; private set; }
 
@@ -94,6 +97,13 @@ namespace Game.HotUpdate
                 }
             }
 
+            CurrentPlayerHealth = CurrentPlayer.GetComponent<PlayerHealth>();
+            if (CurrentPlayerHealth == null)
+            {
+                CurrentPlayerHealth = CurrentPlayer.gameObject.AddComponent<PlayerHealth>();
+            }
+            CurrentPlayerHealth.EnsureInitialized();
+
             CurrentPlayerExperience = CurrentPlayer.GetComponent<PlayerExperience>();
             if (CurrentPlayerExperience == null)
             {
@@ -114,6 +124,16 @@ namespace Game.HotUpdate
             if (damageVignette != null)
             {
                 damageVignette.BindPlayer(CurrentPlayer);
+            }
+
+            var playerHud = FindFirstObjectByType<PlayerHudController>();
+            if (playerHud != null)
+            {
+                playerHud.BindPlayer(
+                    CurrentPlayer,
+                    CurrentPlayerHealth,
+                    CurrentPlayerExperience,
+                    CurrentPlayer.GetComponent<PistolWeapon>());
             }
 
             ActiveCamera = Camera.main;

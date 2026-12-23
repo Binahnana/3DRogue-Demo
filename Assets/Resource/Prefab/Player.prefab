@@ -1397,6 +1397,12 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 9e1731dd636f6874eb5a9435655f8273, type: 3}
       insertIndex: -1
       addedObject: {fileID: 8178118367796066783}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 9e1731dd636f6874eb5a9435655f8273, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3982099715845067009}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 9e1731dd636f6874eb5a9435655f8273, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6764279988719684633}
   m_SourcePrefab: {fileID: 100100000, guid: 9e1731dd636f6874eb5a9435655f8273, type: 3}
 --- !u!4 &73388393083848663 stripped
 Transform:
@@ -1561,7 +1567,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: HotUpdate::Game.HotUpdate.PistolWeapon
   _muzzlePoint: {fileID: 4483316321835658344}
-  _animator: {fileID: 2574753464577209127}
   _magazineSize: 12
   _startingReserveAmmo: 72
   _infiniteReserveAmmo: 1
@@ -1608,6 +1613,42 @@ MonoBehaviour:
   _turnSpeed: 900
   _animDampTime: 0.08
   _minAimDistance: 0.35
+  _aimPlaneHeightOffset: 1.66
+  _hitDuration: 0.333
+--- !u!114 &3982099715845067009
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9083937308576134119}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9738f7aed6e67d54c9a08bfc1fa7d9a7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: HotUpdate::Game.HotUpdate.PlayerHealth
+  _playerController: {fileID: 8178118367796066783}
+  _maxHealth: 100
+  _invulnerabilityDuration: 0
+  _triggerPlayerHitOnDamage: 1
+--- !u!114 &6764279988719684633
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9083937308576134119}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 114fdb30494e79a42abe2b218d8d8ca0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: HotUpdate::Game.HotUpdate.PlayerExperience
+  _startingLevel: 1
+  _baseExpToLevelUp: 50
+  _expGrowthMultiplier: 1.25
+  _flatExpGrowthPerLevel: 15
+  _expGainMultiplier: 1
+  _maxLevel: 0
 --- !u!1001 &8297914185050108104
 PrefabInstance:
   m_ObjectHideFlags: 0

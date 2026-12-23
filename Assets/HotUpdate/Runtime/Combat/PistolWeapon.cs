@@ -62,6 +62,9 @@ namespace Game.HotUpdate
         /// <summary>当前备弹数量。</summary>
         public int ReserveAmmo => _reserveAmmo;
 
+        /// <summary>是否为无限备弹模式。</summary>
+        public bool InfiniteReserveAmmo => _infiniteReserveAmmo;
+
         /// <summary>武器战斗能力是否已启用。</summary>
         public bool CombatEnabled => _combatEnabled;
 
@@ -101,6 +104,7 @@ namespace Game.HotUpdate
         public event Action OnFired;
         public event Action OnReloadStarted;
         public event Action OnReloadCompleted;
+        public event Action OnReloadCanceled;
         public event Action<int, int> OnAmmoChanged;
         public event Action<RaycastHit, float> OnBulletHit;
 
@@ -272,7 +276,7 @@ namespace Game.HotUpdate
         }
 
         /// <summary>
-        /// 取消当前换弹状态。
+        /// 取消当前换弹状态并派发取消事件。
         /// </summary>
         public void CancelReload()
         {
@@ -282,6 +286,30 @@ namespace Game.HotUpdate
             }
 
             _isReloading = false;
+            OnReloadCanceled?.Invoke();
+        }
+
+        /// <summary>
+        /// 动态调整弹匣容量（供后续肉鸽升级增加弹匣容量）。
+        /// </summary>
+        /// <param name="newMagazineSize">新的弹匣容量（至少为 1）。</param>
+        /// <param name="refillDelta">若为 true 且容量提升，同时为当前弹匣补齐新增容量。</param>
+        public void SetMagazineSize(int newMagazineSize, bool refillDelta = true)
+        {
+            int clamped = Mathf.Max(1, newMagazineSize);
+            int delta = clamped - _magazineSize;
+            _magazineSize = clamped;
+
+            if (refillDelta && delta > 0)
+            {
+                _currentAmmo = Mathf.Min(_magazineSize, _currentAmmo + delta);
+            }
+            else
+            {
+                _currentAmmo = Mathf.Min(_currentAmmo, _magazineSize);
+            }
+
+            OnAmmoChanged?.Invoke(_currentAmmo, _reserveAmmo);
         }
 
         private void SpawnAndLaunchBullet(Vector3 origin, Vector3 direction)

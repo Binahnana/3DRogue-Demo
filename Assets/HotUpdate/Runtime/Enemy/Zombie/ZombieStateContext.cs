@@ -549,6 +549,7 @@ namespace Game.HotUpdate
             Vector3 hitDir = dist > 0.001f ? toTarget / dist : Transform.forward;
             float damage = CurrentAttackDamage;
 
+            bool handledByPlayerHealth = false;
             if (TargetDamageable != null && TargetDamageable.IsAlive)
             {
                 bool isSelf = TargetDamageable is Component targetComp && targetComp.transform.IsChildOf(Transform);
@@ -560,11 +561,16 @@ namespace Game.HotUpdate
                         hitDir,
                         -hitDir,
                         _owner.gameObject);
+                    if (TargetDamageable is PlayerHealth)
+                    {
+                        handledByPlayerHealth = true;
+                    }
+
                     TargetDamageable.TakeDamage(in damageInfo);
                 }
             }
 
-            if (TargetPlayerController != null && TriggerPlayerHitOnAttack && !TargetPlayerController.IsDead)
+            if (!handledByPlayerHealth && TargetPlayerController != null && TriggerPlayerHitOnAttack && !TargetPlayerController.IsDead)
             {
                 TargetPlayerController.TriggerHit();
             }

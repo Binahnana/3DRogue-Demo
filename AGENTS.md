@@ -7,11 +7,12 @@
 - `Assets/AoT/`（`AoT.asmdef` / `AoT.Editor.asmdef`，命名空间 `Game.AoT`）：启动引导、资源更新与 HybridCLR 加载器；构建工具菜单位于 `Tools/HotUpdate/`。
 - `Assets/HotUpdate/Runtime/`（`HotUpdate.asmdef`，命名空间 `Game.HotUpdate`）：所有玩法业务代码放于此目录，不手写 `.meta`，通过 Unity 刷新自动生成。
   - `FSM/`（命名空间 `Game.HotUpdate.FSM`）：通用有限状态机基础层（`IState`、`StateBase`、`StateMachine`），供玩家、后续敌人与 NPC 复用。
-  - `Player/`：玩家控制器、输入、脊柱瞄准补偿、动画桥接（`PlayerAnimatorBridge`）、上下文（`PlayerStateContext`）及 `States/Locomotion/`、`States/Action/` 双通道状态类。
-  - `Combat/`：通用伤害接口（`IDamageable`、`DamageInfo`）、武器与弹道（`PistolWeapon`、`BulletProjectile`）；`PistolWeapon` 命中后自动查找 `IDamageable` 扣血并派发 `OnBulletHit`。
+  - `Player/`：玩家控制器、输入、脊柱瞄准补偿、动画桥接（`PlayerAnimatorBridge`）、上下文（`PlayerStateContext`）、生命组件（`PlayerHealth`，实现 `IDamageable`）及 `States/Locomotion/`、`States/Action/` 双通道状态类。
+  - `Combat/`：通用伤害接口（`IDamageable`、`DamageInfo`）、武器与弹道（`PistolWeapon`、`BulletProjectile`）；`PistolWeapon` 命中后自动查找 `IDamageable` 扣血并派发 `OnBulletHit`，暴露 `InfiniteReserveAmmo`、`OnReloadCanceled` 及 `SetMagazineSize(...)` 供 HUD 与升级系统联动。
   - `Enemy/`：持续慢速刷怪器（`EnemySpawner`）、配置条目（`EnemySpawnEntry`）、对象池生命周期接口（`ISpawnedEnemy`）、追踪器（`EnemySpawnTracker`），以及 `Zombie/` 单通道僵尸状态机（`ZombieController`、`ZombieStateContext`、`ZombieAnimatorBridge` 与 `States/` 5 状态类）。
   - `Progression/`：玩家经验值与肉鸽升级成长组件（`PlayerExperience`）。
-  - `VFX/Blood/`：偏写实暗红血液表现系统（`BloodEffectManager` 环形池化 URP Decal 与 3D 血肉音效、`BloodDecalInstance`、`ZombieBloodFeedback`、`PlayerDamageVignetteHUD`）；`HotUpdate.asmdef` 已补充引用 `Unity.RenderPipelines.Universal.Runtime` 与 `UnityEngine.UI`。
+  - `UI/`：局内常驻 HUD 控制器（`PlayerHudController`），驱动左上角血量/等级/经验与右下角武器图标/弹药/换弹进度条。
+  - `VFX/Blood/`：偏写实暗红血液表现系统（`BloodEffectManager` 环形池化 URP Decal 与 3D 血肉音效、`BloodDecalInstance`、`ZombieBloodFeedback`、`PlayerDamageVignetteHUD`）；`HotUpdate.asmdef` 已补充引用 `Unity.RenderPipelines.Universal.Runtime`、`UnityEngine.UI` 与 `Unity.TextMeshPro`。
   - `Camera/`、`Core/`：俯视角中心死区跟随摄像机套件（`TopDownCamera`、`CameraDeadZoneSettings`、`CameraDeadZoneSolver`、`CameraWorldBounds`、可选调试叠加层 `CameraDeadZoneDebugOverlay`）与会话引导（`GameSession`）。
 - `Assets/Tests/PlayMode/`（`Game.Tests.PlayMode.asmdef`，受 `UNITY_INCLUDE_TESTS` 约束不打入热更包）：PlayMode 集成测试，可通过 Unity MCP `test_run`（`mode: "playmode"`）运行。
 
@@ -24,7 +25,7 @@
   - 所有 `Animator` 参数驱动统一收口到 `PlayerAnimatorBridge`，对应 `Assets/Resource/Animator/PlayerAnimator.controller` 既有参数（`MoveX`、`MoveY`、`Shoot`、`Reload`、`Hit`、`IsDead`）。
   - `PistolWeapon` 仅负责弹药数据、开火冷却、子弹对象池与音画表现，不直接操作 `Animator`；换弹倒计时与空弹匣自动换弹由动作状态机驱动。
 - **外部接入入口**：
-  - 生命/受击系统通过 `PlayerController.TriggerHit(float? durationOverride = null)` 与 `PlayerController.SetDead(bool isDead)` 驱动状态切换；状态变更可通过 `OnLocomotionStateChanged` / `OnActionStateChanged` 订阅。
+  - `PlayerHealth` 已预挂于 `Player.prefab`（并与 `PlayerExperience` 一并在 `GameSession` 自动兜底），受击时统一驱动 `PlayerController.TriggerHit()` 与 `SetDead(true)`；`ZombieStateContext.TryApplyMeleeHit()` 检测到目标为 `PlayerHealth` 时不再重复调用 `TriggerHit()`，避免同帧双次受击硬直与血雾叠加。状态变更可通过 `OnLocomotionStateChanged` / `OnActionStateChanged` 订阅。
 
 ## 敌人生成与肉鸽成长约定
 
@@ -47,6 +48,12 @@
 - **URP Decal 渲染配置**：`Assets/Settings/PC_Renderer.asset` 与 `Mobile_Renderer.asset` 均已启用 `DecalRendererFeature`（`Automatic` / `AlbedoNormal`）。本项目 URP 17.3 原生 Decal Shader 名称为 `Shader Graphs/Decal`，其纹理属性为 `Base_Map`、`Normal_Map`、`Normal_Blend` 与 `_DrawOrder`（**不是** `_BaseMap`）。
 - **低耦合血液联动与环形上限**：`ZombieController.OnHitEffect`（自定义委托）与 `OnDied` 由 `Zombie.prefab` 上的 `ZombieBloodFeedback` 桥接至场景级 `BloodEffectManager`，采用薄投影盒（地面深 `0.22m`、墙面深 `0.30m`）防止血迹糊满路过角色全身，并通过 `_maxActiveDecals` 环形上限淘汰最旧血迹实现零 GC。
 - **受击血雾 HUD**：`SampleScene` 现有 `Canvas` 下 `PlayerDamageVignette` 挂载 `PlayerDamageVignetteHUD`（全屏拉伸、`raycastTarget = false`、默认 `_tintColor = Color.white` 避免压黑暗红贴图、`alpha = 0` 时自动关闭 `Image` 防 Overdraw），直开场景自动找玩家、`BootScene` 入口由 `GameSession` 显式调用 `BindPlayer`。
+
+## 局内 HUD 与 TMP 中文字体约定
+
+- **Canvas 缩放与重绘隔离**：`SampleScene` 的 `/Canvas` 使用 `Scale With Screen Size (1920×1080, Match=0.5)`；`/Canvas/GameplayHUD` 挂载独立子 `Canvas` 隔离高频数值重绘并挂载 `PlayerHudController`（所有非交互节点关闭 `raycastTarget`，动态数值文本禁用 `enableAutoSizing` 且采用值缓存避免每帧 GC）。
+- **双入口绑定与升级扩展**：`PlayerHudController` 支持直开 `SampleScene` 自动查找/补绑与 `BootScene` -> `GameSession.BindPlayer(...)` 显式注入；右下角复用 `Assets/Resource/UI/Light theme spritesheet 2.png` 中的 `LT Handgun 4`（uGUI `Image`，勿直接拖入 `SpriteRenderer`），无限备弹显示 `12 / ∞` 并支持 `PistolWeapon.SetMagazineSize(...)` 动态刷新弹匣上限，换弹被受击打断时通过 `PistolWeapon.OnReloadCanceled` 立即清除换弹状态。
+- **TMP CJK 动态回退字体**：已导入 TMP Essentials；中文与 `∞` 符号由 `Assets/Resource/Fonts/HUD_CJK_Fallback_SDF.asset`（动态 SDFAA、`1024×1024`、采样 `44` / 边距 `5`、`m_ClearDynamicDataOnBuild = true`，已同时注册至 `TMP_Settings.fallbackFontAssets` 与 `LiberationSans SDF.fallbackFontAssetTable`）提供。若重建 TMP 动态字体资产，必须将 `material` 与 `atlasTextures[0]` 通过 `AssetDatabase.AddObjectToAsset` 挂入 `.asset` 防止重载变粉。
 
 ## HybridCLR 与序列化避坑
 
