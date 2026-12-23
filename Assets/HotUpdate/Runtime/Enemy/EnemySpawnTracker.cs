@@ -32,6 +32,12 @@ namespace Game.HotUpdate
         /// <summary>该敌人实例最近一次离场是否因被击杀。</summary>
         public bool IsKilled { get; private set; }
 
+        /// <summary>本次生成是否为精英单位。</summary>
+        public bool IsElite { get; private set; }
+
+        /// <summary>本次生成是否为 Boss 单位。</summary>
+        public bool IsBoss { get; private set; }
+
         internal void Bind(EnemySpawner spawner, int entryIndex, string enemyId)
         {
             OwnerSpawner = spawner;
@@ -51,6 +57,8 @@ namespace Game.HotUpdate
             IsKilled = false;
             ExperienceReward = context.ExperienceReward;
             DifficultyMultiplier = context.DifficultyMultiplier;
+            IsElite = context.IsElite;
+            IsBoss = context.IsBoss;
 
             if (_poolReceivers == null)
             {

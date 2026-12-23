@@ -196,13 +196,29 @@ namespace Game.HotUpdate
             }
         }
 
+        private bool _reloadInterruptImmune;
+
+        /// <summary>换弹期间是否免疫受击打断（坚定装填）。</summary>
+        public bool ReloadInterruptImmune => _reloadInterruptImmune;
+
+        /// <summary>设置换弹期间是否免疫受击打断（供肉鸽升级系统调用）。</summary>
+        public void SetReloadInterruptImmune(bool immune)
+        {
+            _reloadInterruptImmune = immune;
+        }
+
         /// <summary>
-        /// 触发受击硬直动作状态（死亡状态下忽略）。
+        /// 触发受击硬直动作状态（死亡状态下忽略；开启坚定装填时换弹期间不打断换弹）。
         /// </summary>
         /// <param name="durationOverride">可选的受击时长覆盖值（秒）。</param>
         public void TriggerHit(float? durationOverride = null)
         {
             if (IsDead || _actionStateMachine == null)
+            {
+                return;
+            }
+
+            if (_reloadInterruptImmune && CurrentActionState == PlayerActionStateId.Reload)
             {
                 return;
             }

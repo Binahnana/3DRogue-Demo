@@ -164,6 +164,7 @@ namespace Game.HotUpdate
                 CurrentPlayerHealth,
                 CurrentPlayerExperience,
                 CurrentPlayer.GetComponent<PistolWeapon>());
+            CurrentPlayerUpgradeState.BindEnemySpawner(ActiveEnemySpawner);
 
             ActiveLevelUpFlow = FindFirstObjectByType<LevelUpFlowController>();
             if (ActiveLevelUpFlow == null)

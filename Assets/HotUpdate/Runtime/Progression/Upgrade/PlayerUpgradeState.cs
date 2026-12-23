@@ -13,15 +13,21 @@ namespace Game.HotUpdate
         private const float MinReloadDuration = 0.45f;
         private const float MaxMoveSpeed = 8.5f;
         private const float MultishotSpreadPerExtraBullet = 8f;
+        private const int VampiricKillsThreshold = 12;
+        private const float VampiricHealPerStack = 8f;
 
         [Header("关联组件（留空时自动获取）")]
         [SerializeField] private PlayerController _playerController;
         [SerializeField] private PlayerHealth _playerHealth;
         [SerializeField] private PlayerExperience _playerExperience;
         [SerializeField] private PistolWeapon _pistolWeapon;
+        [SerializeField] private EnemySpawner _enemySpawner;
 
         // 仅使用 int 键，避免热更枚举作为泛型参数触发 HybridCLR AOT 补充问题。
         private readonly Dictionary<int, int> _stackCounts = new Dictionary<int, int>(16);
+
+        private int _killsSinceLastHeal;
+        private bool _enemySpawnerSubscribed;
 
         private bool _snapshotCaptured;
         private int _baseMagazineSize = 12;
@@ -146,15 +152,40 @@ namespace Game.HotUpdate
                 case UpgradeId.QuickReload:
                 case UpgradeId.PiercingRounds:
                 case UpgradeId.FanMultishot:
+                case UpgradeId.EliteHunter:
                     ApplyWeaponDerivedStats();
                     break;
 
                 case UpgradeId.LightFootwork:
                     ApplyMoveSpeedStat();
                     break;
+
+                case UpgradeId.SteadfastReload:
+                    ApplyPlayerDerivedStats();
+                    break;
+
+                case UpgradeId.VampiricHarvest:
+                case UpgradeId.KillRefillAmmo:
+                    EnsureEnemySpawnerSubscribed();
+                    break;
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// 绑定敌人刷怪器以监听击杀事件（供嗜血回收与击杀续弹使用）。
+        /// </summary>
+        public void BindEnemySpawner(EnemySpawner spawner)
+        {
+            if (_enemySpawner == spawner && _enemySpawnerSubscribed)
+            {
+                return;
+            }
+
+            UnsubscribeEnemySpawner();
+            _enemySpawner = spawner;
+            EnsureEnemySpawnerSubscribed();
         }
 
         /// <summary>
@@ -164,11 +195,74 @@ namespace Game.HotUpdate
         {
             EnsureInitialized();
             _stackCounts.Clear();
+            _killsSinceLastHeal = 0;
 
             ApplyMagazineStat(refillDelta: false);
             ApplyMaxHealthStat(adjustCurrentHealth: false);
             ApplyWeaponDerivedStats();
             ApplyMoveSpeedStat();
+            ApplyPlayerDerivedStats();
+        }
+
+        private void OnDestroy()
+        {
+            UnsubscribeEnemySpawner();
+        }
+
+        private void EnsureEnemySpawnerSubscribed()
+        {
+            if (_enemySpawner == null)
+            {
+                _enemySpawner = FindFirstObjectByType<EnemySpawner>();
+            }
+
+            if (_enemySpawner != null && !_enemySpawnerSubscribed)
+            {
+                _enemySpawner.OnEnemyKilled -= HandleEnemyKilled;
+                _enemySpawner.OnEnemyKilled += HandleEnemyKilled;
+                _enemySpawnerSubscribed = true;
+            }
+        }
+
+        private void UnsubscribeEnemySpawner()
+        {
+            if (_enemySpawner != null && _enemySpawnerSubscribed)
+            {
+                _enemySpawner.OnEnemyKilled -= HandleEnemyKilled;
+            }
+
+            _enemySpawnerSubscribed = false;
+        }
+
+        private void HandleEnemyKilled(EnemySpawnTracker enemy, int experienceReward, Vector3 deathPosition)
+        {
+            int refillStacks = GetStackCount(UpgradeId.KillRefillAmmo);
+            if (refillStacks > 0 && _pistolWeapon != null)
+            {
+                _pistolWeapon.RefillAmmo(refillStacks);
+            }
+
+            int vampiricStacks = GetStackCount(UpgradeId.VampiricHarvest);
+            if (vampiricStacks > 0 && _playerHealth != null && _playerHealth.IsAlive)
+            {
+                _killsSinceLastHeal++;
+                if (_killsSinceLastHeal >= VampiricKillsThreshold)
+                {
+                    _killsSinceLastHeal -= VampiricKillsThreshold;
+                    _playerHealth.Heal(VampiricHealPerStack * vampiricStacks);
+                }
+            }
+        }
+
+        private void ApplyPlayerDerivedStats()
+        {
+            if (_playerController == null)
+            {
+                return;
+            }
+
+            bool immune = GetStackCount(UpgradeId.SteadfastReload) > 0;
+            _playerController.SetReloadInterruptImmune(immune);
         }
 
         private void ApplyMagazineStat(bool refillDelta)
@@ -223,6 +317,9 @@ namespace Game.HotUpdate
                 ? Mathf.Max(_baseMultishotSpread, (totalProjectiles - 1) * MultishotSpreadPerExtraBullet)
                 : 0f;
             _pistolWeapon.SetMultishot(totalProjectiles, spreadAngle);
+
+            int eliteStacks = GetStackCount(UpgradeId.EliteHunter);
+            _pistolWeapon.SetEliteDamageMultiplier(1f + eliteStacks * 0.30f);
         }
 
         private void ApplyMoveSpeedStat()

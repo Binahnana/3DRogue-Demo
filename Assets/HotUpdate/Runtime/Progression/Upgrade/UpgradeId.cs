@@ -34,6 +34,18 @@ namespace Game.HotUpdate
 
         /// <summary>扇形散射：每次开火额外发射 +1 发子弹。</summary>
         public const int FanMultishot = 10;
+
+        /// <summary>坚定装填：换弹期间受击不再打断换弹。</summary>
+        public const int SteadfastReload = 11;
+
+        /// <summary>猎杀精英：对精英与 Boss 伤害 +30%。</summary>
+        public const int EliteHunter = 12;
+
+        /// <summary>嗜血回收：每击杀 12 名敌人回复 8 点生命。</summary>
+        public const int VampiricHarvest = 13;
+
+        /// <summary>击杀续弹：每次击杀立即为弹匣补回 +1 发子弹。</summary>
+        public const int KillRefillAmmo = 14;
     }
 
     /// <summary>

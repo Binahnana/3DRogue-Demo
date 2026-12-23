@@ -117,6 +117,50 @@ namespace Game.HotUpdate
                 maxStacks: 2,
                 baseWeight: 32,
                 requiredUpgradeId: 0,
+                magnitudePerStack: 1f),
+
+            new UpgradeDefinition(
+                id: UpgradeId.SteadfastReload,
+                title: "坚定装填",
+                description: "换弹期间受击不再打断换弹流程。",
+                category: UpgradeCategory.Utility,
+                rarity: UpgradeRarity.Rare,
+                maxStacks: 1,
+                baseWeight: 55,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 1f),
+
+            new UpgradeDefinition(
+                id: UpgradeId.EliteHunter,
+                title: "猎杀精英",
+                description: "对精英与 Boss 敌人造成的伤害 <color=#4ADE80>+30%</color>。",
+                category: UpgradeCategory.Weapon,
+                rarity: UpgradeRarity.Rare,
+                maxStacks: 3,
+                baseWeight: 60,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 0.30f),
+
+            new UpgradeDefinition(
+                id: UpgradeId.VampiricHarvest,
+                title: "嗜血回收",
+                description: "每击杀 <color=#4ADE80>12</color> 名敌人，回复 <color=#4ADE80>8</color> 点生命值（叠加提升回复量）。",
+                category: UpgradeCategory.Survival,
+                rarity: UpgradeRarity.Rare,
+                maxStacks: 3,
+                baseWeight: 55,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 8f),
+
+            new UpgradeDefinition(
+                id: UpgradeId.KillRefillAmmo,
+                title: "击杀续弹",
+                description: "每次击杀敌人立即为弹匣补回 <color=#4ADE80>+1</color> 发子弹。",
+                category: UpgradeCategory.Special,
+                rarity: UpgradeRarity.Epic,
+                maxStacks: 2,
+                baseWeight: 35,
+                requiredUpgradeId: 0,
                 magnitudePerStack: 1f)
         };
 

@@ -52,6 +52,7 @@ namespace Game.HotUpdate
         private int _bulletPierceCount;
         private int _multishotCount = 1;
         private float _multishotSpreadAngle;
+        private float _eliteDamageMultiplier = 1f;
 
         private Action<BulletProjectile> _releaseBulletAction;
         private Action<RaycastHit, float> _bulletHitAction;
@@ -162,6 +163,36 @@ namespace Game.HotUpdate
             }
 
             _bulletPool.Clear();
+        }
+
+        /// <summary>当前子弹伤害倍率（针对精英与 Boss）。</summary>
+        public float EliteDamageMultiplier => _eliteDamageMultiplier;
+
+        /// <summary>动态设置对精英与 Boss 的伤害倍率（供肉鸽升级系统调用）。</summary>
+        public void SetEliteDamageMultiplier(float multiplier)
+        {
+            _eliteDamageMultiplier = Mathf.Max(1f, multiplier);
+        }
+
+        /// <summary>
+        /// 立即向当前弹匣补回指定数量子弹（不超过弹匣上限，供击杀续弹等词条调用）。
+        /// </summary>
+        public int RefillAmmo(int amount)
+        {
+            if (amount <= 0 || _currentAmmo >= _magazineSize)
+            {
+                return 0;
+            }
+
+            int previous = _currentAmmo;
+            _currentAmmo = Mathf.Min(_magazineSize, _currentAmmo + amount);
+            int added = _currentAmmo - previous;
+            if (added > 0)
+            {
+                OnAmmoChanged?.Invoke(_currentAmmo, _reserveAmmo);
+            }
+
+            return added;
         }
 
         /// <summary>
@@ -438,9 +469,19 @@ namespace Game.HotUpdate
                         hitDirection.y = 0f;
                     }
 
+                    float finalDamage = damage;
+                    if (_eliteDamageMultiplier > 1.0001f)
+                    {
+                        EnemySpawnTracker tracker = hit.collider.GetComponentInParent<EnemySpawnTracker>();
+                        if (tracker != null && (tracker.IsElite || tracker.IsBoss))
+                        {
+                            finalDamage *= _eliteDamageMultiplier;
+                        }
+                    }
+
                     hitDirection = hitDirection.sqrMagnitude > 0.0001f ? hitDirection.normalized : transform.forward;
                     var damageInfo = new DamageInfo(
-                        damage,
+                        finalDamage,
                         hit.point,
                         hitDirection,
                         hit.normal,
