@@ -1,0 +1,151 @@
+using System.Collections;
+using Game.AoT;
+using UnityEngine;
+using YooAsset;
+
+namespace Game.HotUpdate
+{
+    /// <summary>
+    /// 当前玩法会话引导器：负责异步加载玩家预制体并绑定俯视角跟随摄像机。
+    /// </summary>
+    public sealed class GameSession : MonoBehaviour
+    {
+        private const string SpawnPointObjectName = "PlayerSpawnPoint";
+        private static readonly Vector3 DefaultSpawnPosition = new Vector3(0f, 0.05f, 0f);
+
+        private AssetHandle _playerAssetHandle;
+        private Coroutine _initCoroutine;
+
+        /// <summary>当前会话的玩家控制器。</summary>
+        public PlayerController CurrentPlayer { get; private set; }
+
+        /// <summary>当前会话绑定的主摄像机。</summary>
+        public Camera ActiveCamera { get; private set; }
+
+        /// <summary>当前会话是否已完成初始化。</summary>
+        public bool IsReady { get; private set; }
+
+        /// <summary>当前会话是否正在初始化。</summary>
+        public bool IsInitializing => _initCoroutine != null;
+
+        /// <summary>
+        /// 初始化当前局玩法（加载并生成玩家、挂载与绑定俯视角摄像机）。
+        /// </summary>
+        public void Initialize(string playerPrefabLocation)
+        {
+            if (_initCoroutine != null)
+            {
+                StopCoroutine(_initCoroutine);
+            }
+
+            IsReady = false;
+            _initCoroutine = StartCoroutine(InitializeRoutine(playerPrefabLocation));
+        }
+
+        private IEnumerator InitializeRoutine(string playerPrefabLocation)
+        {
+            CurrentPlayer = FindFirstObjectByType<PlayerController>();
+
+            if (CurrentPlayer == null)
+            {
+                if (!ResourceCenter.IsLocationValid(playerPrefabLocation))
+                {
+                    Debug.LogError($"[GameSession] 玩家预制体资源地址无效: {playerPrefabLocation}");
+                    _initCoroutine = null;
+                    yield break;
+                }
+
+                ReleasePlayerHandle();
+                _playerAssetHandle = ResourceCenter.LoadAssetAsync<GameObject>(playerPrefabLocation);
+                yield return _playerAssetHandle;
+
+                if (_playerAssetHandle == null || !_playerAssetHandle.IsValid || _playerAssetHandle.Status != EOperationStatus.Succeeded)
+                {
+                    string error = (_playerAssetHandle != null && _playerAssetHandle.IsValid) ? _playerAssetHandle.Error : "句柄已失效";
+                    Debug.LogError($"[GameSession] 加载玩家预制体 {playerPrefabLocation} 失败: {error}");
+                    ReleasePlayerHandle();
+                    _initCoroutine = null;
+                    yield break;
+                }
+
+                GameObject prefab = _playerAssetHandle.GetAssetObject<GameObject>();
+                if (prefab == null)
+                {
+                    Debug.LogError($"[GameSession] 预制体资源 {playerPrefabLocation} 对象为空！");
+                    ReleasePlayerHandle();
+                    _initCoroutine = null;
+                    yield break;
+                }
+
+                GetSpawnPose(out Vector3 spawnPos, out Quaternion spawnRot);
+                GameObject playerGo = Instantiate(prefab, spawnPos, spawnRot);
+                playerGo.name = "Player";
+
+                CurrentPlayer = playerGo.GetComponent<PlayerController>();
+                if (CurrentPlayer == null)
+                {
+                    CurrentPlayer = playerGo.AddComponent<PlayerController>();
+                }
+            }
+
+            ActiveCamera = Camera.main;
+            if (ActiveCamera == null)
+            {
+                ActiveCamera = FindFirstObjectByType<Camera>();
+            }
+
+            if (ActiveCamera != null)
+            {
+                var topDownCam = ActiveCamera.GetComponent<TopDownCamera>();
+                if (topDownCam == null)
+                {
+                    topDownCam = ActiveCamera.gameObject.AddComponent<TopDownCamera>();
+                }
+
+                topDownCam.SetTarget(CurrentPlayer.transform, CurrentPlayer);
+                topDownCam.SnapToTarget();
+                CurrentPlayer.SetCamera(ActiveCamera);
+            }
+            else
+            {
+                Debug.LogWarning("[GameSession] 场景中未找到可用摄像机，无法绑定 TopDownCamera。");
+            }
+
+            IsReady = true;
+            _initCoroutine = null;
+            Debug.Log($"[GameSession] 初始化完成！Player={CurrentPlayer.name}, Camera={(ActiveCamera != null ? ActiveCamera.name : "null")}");
+        }
+
+        private void OnDestroy()
+        {
+            ReleasePlayerHandle();
+        }
+
+        private void ReleasePlayerHandle()
+        {
+            if (_playerAssetHandle != null)
+            {
+                if (_playerAssetHandle.IsValid)
+                {
+                    _playerAssetHandle.Release();
+                }
+
+                _playerAssetHandle = null;
+            }
+        }
+
+        private static void GetSpawnPose(out Vector3 position, out Quaternion rotation)
+        {
+            GameObject spawnObj = GameObject.Find(SpawnPointObjectName);
+            if (spawnObj != null)
+            {
+                position = spawnObj.transform.position;
+                rotation = spawnObj.transform.rotation;
+                return;
+            }
+
+            position = DefaultSpawnPosition;
+            rotation = Quaternion.identity;
+        }
+    }
+}
