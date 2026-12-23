@@ -9,9 +9,9 @@
   - `FSM/`（命名空间 `Game.HotUpdate.FSM`）：通用有限状态机基础层（`IState`、`StateBase`、`StateMachine`），供玩家、后续敌人与 NPC 复用。
   - `Player/`：玩家控制器、输入、脊柱瞄准补偿、动画桥接（`PlayerAnimatorBridge`）、上下文（`PlayerStateContext`）、生命组件（`PlayerHealth`，实现 `IDamageable`）及 `States/Locomotion/`、`States/Action/` 双通道状态类。
   - `Combat/`：通用伤害接口（`IDamageable`、`DamageInfo`）、武器与弹道（`PistolWeapon`、`BulletProjectile`）；`PistolWeapon` 命中后自动查找 `IDamageable` 扣血并派发 `OnBulletHit`，暴露 `InfiniteReserveAmmo`、`OnReloadCanceled` 及 `SetMagazineSize(...)` 供 HUD 与升级系统联动。
-  - `Enemy/`：持续慢速刷怪器（`EnemySpawner`）、配置条目（`EnemySpawnEntry`）、对象池生命周期接口（`ISpawnedEnemy`）、追踪器（`EnemySpawnTracker`），以及 `Zombie/` 单通道僵尸状态机（`ZombieController`、`ZombieStateContext`、`ZombieAnimatorBridge` 与 `States/` 5 状态类）。
+  - `Enemy/`：独立波次导演（`WaveSpawner`、`WaveConfig`、`DefaultWaveTable`）、底层对象池与安全选点刷怪器（`EnemySpawner`、`EnemySpawnEntry`、`ISpawnedEnemy`、`EnemySpawnTracker`），以及 `Zombie/` 单通道僵尸状态机（`ZombieController`、`ZombieStateContext`、`ZombieAnimatorBridge`、`ZombieEliteVisualFeedback` 与 `States/` 5 状态类）。
   - `Progression/`：玩家经验值与肉鸽升级成长组件（`PlayerExperience`）。
-  - `UI/`：局内常驻 HUD 控制器（`PlayerHudController`），驱动左上角血量/等级/经验与右下角武器图标/弹药/换弹进度条。
+  - `UI/`：局内常驻 HUD 控制器（`PlayerHudController`）与敌人世界空间头顶血条（`EnemyWorldHealthBar`，`DefaultExecutionOrder(120)` 晚于 `TopDownCamera` 执行 Billboard）。
   - `VFX/Blood/`：偏写实暗红血液表现系统（`BloodEffectManager` 环形池化 URP Decal 与 3D 血肉音效、`BloodDecalInstance`、`ZombieBloodFeedback`、`PlayerDamageVignetteHUD`）；`HotUpdate.asmdef` 已补充引用 `Unity.RenderPipelines.Universal.Runtime`、`UnityEngine.UI` 与 `Unity.TextMeshPro`。
   - `Camera/`、`Core/`：俯视角中心死区跟随摄像机套件（`TopDownCamera`、`CameraDeadZoneSettings`、`CameraDeadZoneSolver`、`CameraWorldBounds`、可选调试叠加层 `CameraDeadZoneDebugOverlay`）与会话引导（`GameSession`）。
 - `Assets/Tests/PlayMode/`（`Game.Tests.PlayMode.asmdef`，受 `UNITY_INCLUDE_TESTS` 约束不打入热更包）：PlayMode 集成测试，可通过 Unity MCP `test_run`（`mode: "playmode"`）运行。
@@ -29,13 +29,19 @@
 
 ## 敌人生成与肉鸽成长约定
 
-- **持续慢速刷怪与对象池复用**：`EnemySpawner` 默认按 3s 起步、随生存时长渐进加速与抬高同屏上限，支持 Inspector 直绑 Prefab 优先、未绑定时回退 `ResourceCenter.LoadAssetAsync<GameObject>` 双模式，并支持 `SetSpawningPaused(true)` 对接后续肉鸽升级三选一暂停。
-- **未来敌人 AI / 血量接入协议**：敌人组件实现 `ISpawnedEnemy`（`OnSpawnedFromPool(EnemySpawnContext)` / `OnDespawnedToPool()`）即可零耦合拿到目标玩家、难度倍率与追踪器；敌人死亡时调用 `EnemySpawnTracker.NotifyKilled()` 自动扣减存活数、回池、结算经验并派发 `EnemySpawner.OnEnemyKilled`（若改掉落经验宝石，可将 `_grantExpOnEnemyKilled` 设为 `false` 并监听 `OnEnemyKilled` 在 `deathPosition` 生成掉落物）。
+- **10 分钟波次刷怪与底层对象池分层**：
+  - `WaveSpawner` 负责 10 分钟（600s）7 波递进节奏（`DefaultWaveTable.CreateWaves()`）与三轨调度（普通 `Zombie` + 第 2 波起周期精英 `ZombiePlus` + 第 10 分钟仅刷一次的关底 Boss），派发 `OnWaveChanged` / `OnBossSpawned`（HybridCLR 安全自定义委托），并同时响应 `WaveSpawner.SetPaused(true)` 与 `EnemySpawner.SetSpawningPaused(true)` 暂停。
+  - `EnemySpawner` 在 `WaveSpawner` 接管时置 `_externalDriveOnly = true` 退居底层服务，提供 Prefab/YooAsset 双模式加载、对象池预热复用、场地边界夹紧 + NavMesh 投影 + 防卡墙环形选点（`TryFindRingSpawnPosition` / `SpawnById`）与经验结算；`SampleScene` 的 `/EnemySpawner` 已同时挂好 `EnemySpawner`（`Zombie` + `ZombiePlus` + `Boss`）与 `WaveSpawner`，`GameSession` 会优先绑定并启动 `WaveSpawner`。
+  - **正式 Boss 与占位回退协议**：`SampleScene` 的 `/EnemySpawner` 已配置正式 `"Boss"` 条目（`Assets/Resource/Prefab/Boss.prefab`，YooAsset 地址 `"Boss"`，`weight = 0`，`prewarmCount = 1`）。`WaveSpawner` 在第 7 波（600s）检测到 `EnemySpawner.HasReadyEntry("Boss")` 时直接刷出正式 Boss（按 `wave.hpMultiplier` 与 `wave.speedMultiplier * _bossSpeedFactor` 缩放，不再叠乘占位倍率）；仅当关卡/测试省略 `"Boss"` 条目时才回退 `ZombiePlus` 占位倍率（`_placeholderBossHpFactor = 4.0`、`_placeholderBossScaleMultiplier = 1.35`、`_placeholderBossSpeedFactor = 0.85`），回池时 `ZombieController` 自动还原 `_baseLocalScale` 与移速。
+- **未来敌人 AI / 血量接入协议**：敌人组件实现 `ISpawnedEnemy`（`OnSpawnedFromPool(EnemySpawnContext)` / `OnDespawnedToPool()`）即可零耦合拿到目标玩家、生命/移速/缩放倍率、`IsElite`/`IsBoss` 标记与追踪器；敌人死亡时调用 `EnemySpawnTracker.NotifyKilled()` 自动扣减存活数、回池、结算经验并派发 `EnemySpawner.OnEnemyKilled`（若改掉落经验宝石，可将 `_grantExpOnEnemyKilled` 设为 `false` 并监听 `OnEnemyKilled` 在 `deathPosition` 生成掉落物）。
 - **经验值与升级队列**：`PlayerExperience` 由 `GameSession`（或直开场景时的 `EnemySpawner`）自动补挂在玩家身上，支持单次跨多级升级、`PendingLevelUpCount` / `ConsumePendingLevelUp()` 待选卡队列及经验获取倍率词条（`ResetProgression()` 默认还原局内倍率）。
 - **Zombie 状态机与导航装配**：
   - `ZombieController` 实现 `ISpawnedEnemy` 与 `IDamageable`，驱动单通道 5 状态机（`Idle` / `Chase` / `Attack` / `Hit` / `Dead`），由 `ZombieAnimatorBridge` 统一驱动 `Assets/Resource/Animator/ZombieAnimator.controller`（参数：`MoveSpeed`、`Attack`、`Hit`、`IsDead`；当前使用 Humanoid 占位动作，可直接替换为专属僵尸 Clip）。
-  - 寻路支持 **NavMeshAgent 优先 + 无 NavMesh 安全 XZ 降级移动**；`SampleScene` 的 `Navigation` 节点挂载 `NavMeshSurface`（烘焙数据位于 `Assets/Scenes/SampleScene/NavMesh-Navigation.asset`），修改地图障碍后需重新烘焙（注意临时排除 `Player` 碰撞体避免挖洞）。
-  - `ZombieDeadState` 先禁用寻路/碰撞体并派发 `OnDied`，待死亡延迟后调用 `EnemySpawnTracker.NotifyKilled()` 回池与结算经验；复用时在 `OnSpawnedFromPool` 中满血、恢复碰撞体、Warp NavMesh 并 `SnapToLocomotionImmediate()` 复位动画姿态。
+  - 寻路支持 **NavMeshAgent 优先（带脱网节流自愈）+ 无 NavMesh 安全 XZ 降级移动**；`SampleScene` 的 `/Navigation` 挂载 `NavMeshSurface`（`Volume (0,2,0) / (44,10,44)`，`PhysicsColliders`，烘焙数据落盘于 `Assets/Scenes/SampleScene/NavMesh-Navigation.asset`），`/Map` 已挂 `NavMeshModifier`（`Not Walkable` + `applyToChildren` 避免矮花坛/掩体顶面生出可行走面），`/Player` 已挂 `NavMeshModifier`（`ignoreFromBuild` 防挖洞），Humanoid `agentClimb = 0.4`。**修改 `/Map` 障碍物布局后必须重烘 `NavMeshSurface` 并持久化保存至 `NavMesh-Navigation.asset`**。
+  - 近战进入攻击与命中结算统一通过 `ZombieStateContext.HasClearMeleeLineToTarget()`（`y + 0.55m` 射线，忽略 Trigger、双方自身及其他僵尸）阻止隔薄墙停步与隔墙扣血，确保僵尸继续沿 NavMesh 绕障。
+  - `ZombieDeadState` 先禁用寻路/碰撞体并派发 `OnDied`，待死亡延迟后调用 `EnemySpawnTracker.NotifyKilled()` 回池与结算经验；复用时在 `OnSpawnedFromPool` 中满血、恢复碰撞体、Warp NavMesh、`SnapToLocomotionImmediate()` 复位动画姿态并派发 `ZombieController.OnReset` 供视觉与血条无顺序依赖地复位。
+  - **精英强化版 `ZombiePlus.prefab`**：路径 `Assets/Resource/Prefab/ZombiePlus.prefab`（YooAsset 地址 `"ZombiePlus"`，已作为精英条目接入 `SampleScene` 的 `/EnemySpawner`）；`1.25×` 体型、复用 `ZombieController` 与 `ZombieAnimator`（`applyRootMotion = false`）、高血高伤 + 攻击霸体（`_canInterruptAttackOnHit = false`）+ 抗击退 + `Monster` 重型音效；使用独立 URP Lit 材质 `Assets/Resource/Materials/Enemies/Mat_ZombiePlus_Elite.mat`（必须保持 `_EMISSION` 开启，否则 `ZombieEliteVisualFeedback` 通过 `MaterialPropertyBlock` 写入 `_EmissionColor` 不生效），并挂 `EliteHealthBarCanvas`（`EnemyWorldHealthBar`，无 `GraphicRaycaster`、全部关闭 `raycastTarget`、独立子节点 `BarRoot` 控显隐）。
+  - **正式关底 `Boss.prefab`**：路径 `Assets/Resource/Prefab/Boss.prefab`（YooAsset 地址 `"Boss"`，模型 `Assets/Resource/Other/Character BorshinWarrior/meshes/BorshinWarriorLow2.fbx` 已改为 Humanoid 并经显式 22 骨映射 + T-Pose 校正，重导时切勿改回 Generic 或丢弃 T-Pose 骨架对齐，否则双臂会穿胸）；根缩放 `(2.2, 2.2, 2.2)`、13 个 Renderer 全部使用 URP Lit 材质（`BODY` 绑定开启 `_EMISSION` 的 `Assets/Resource/Materials/Enemies/Mat_Boss_Body.mat`，`ZombieEliteVisualFeedback` 仅驱动 `BODY` 以保留发光红眼 `eyes.mat` 与金属护甲原色）；复用 `ZombieController` 与 `ZombieAnimator`（`applyRootMotion = false`）、开启全程常驻霸体 `_immuneToHitStagger = true` 与攻击霸体 `_canInterruptAttackOnHit = false`（防手枪连射无限硬直控死）、高避障优先级（`NavMeshAgent.avoidancePriority = 20`）及 `BossHealthBarCanvas` 头顶血条。
 
 ## 俯视角中心死区摄像机约定
 

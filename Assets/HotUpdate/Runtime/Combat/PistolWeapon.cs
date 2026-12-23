@@ -49,6 +49,9 @@ namespace Game.HotUpdate
         private bool _isReloading;
         private float _nextFireTime;
         private float _nextEmptyClickTime;
+        private int _bulletPierceCount;
+        private int _multishotCount = 1;
+        private float _multishotSpreadAngle;
 
         private Action<BulletProjectile> _releaseBulletAction;
         private Action<RaycastHit, float> _bulletHitAction;
@@ -94,6 +97,18 @@ namespace Game.HotUpdate
 
         /// <summary>空弹匣自动换弹延迟（秒）。</summary>
         public float AutoReloadDelay => _autoReloadDelay;
+
+        /// <summary>当前子弹伤害。</summary>
+        public float Damage => _damage;
+
+        /// <summary>当前子弹额外穿透数量。</summary>
+        public int BulletPierceCount => _bulletPierceCount;
+
+        /// <summary>每次开火发射的子弹数量。</summary>
+        public int MultishotCount => _multishotCount;
+
+        /// <summary>多发散射总角度（度）。</summary>
+        public float MultishotSpreadAngle => _multishotSpreadAngle;
 
         /// <summary>枪口世界高度（用于鼠标瞄准平面计算）。</summary>
         public float MuzzleHeight => _muzzlePoint != null ? _muzzlePoint.position.y : transform.position.y + 1.35f;
@@ -312,10 +327,60 @@ namespace Game.HotUpdate
             OnAmmoChanged?.Invoke(_currentAmmo, _reserveAmmo);
         }
 
+        /// <summary>动态设置单发子弹伤害（供肉鸽升级系统调用）。</summary>
+        public void SetDamage(float newDamage)
+        {
+            _damage = Mathf.Max(0.1f, newDamage);
+        }
+
+        /// <summary>动态设置开火冷却间隔（供肉鸽升级系统调用）。</summary>
+        public void SetFireInterval(float newInterval)
+        {
+            _fireInterval = Mathf.Max(0.03f, newInterval);
+        }
+
+        /// <summary>动态设置换弹持续时长（供肉鸽升级系统调用）。</summary>
+        public void SetReloadDuration(float newDuration)
+        {
+            _reloadDuration = Mathf.Max(0.1f, newDuration);
+        }
+
+        /// <summary>动态设置子弹穿透数量（供肉鸽升级系统调用）。</summary>
+        public void SetBulletPierce(int pierceCount)
+        {
+            _bulletPierceCount = Mathf.Max(0, pierceCount);
+        }
+
+        /// <summary>动态设置每次开火的子弹数与扇形总散射角（供肉鸽升级系统调用）。</summary>
+        public void SetMultishot(int projectileCount, float totalSpreadAngleDegrees)
+        {
+            _multishotCount = Mathf.Max(1, projectileCount);
+            _multishotSpreadAngle = Mathf.Max(0f, totalSpreadAngleDegrees);
+        }
+
         private void SpawnAndLaunchBullet(Vector3 origin, Vector3 direction)
         {
             EnsurePoolContainer();
 
+            int count = Mathf.Max(1, _multishotCount);
+            if (count == 1 || _multishotSpreadAngle <= 0.01f)
+            {
+                LaunchSingleBullet(origin, direction);
+                return;
+            }
+
+            float halfSpread = _multishotSpreadAngle * 0.5f;
+            float step = _multishotSpreadAngle / (count - 1);
+            for (int i = 0; i < count; i++)
+            {
+                float yawOffset = -halfSpread + step * i;
+                Vector3 spreadDir = Quaternion.AngleAxis(yawOffset, Vector3.up) * direction;
+                LaunchSingleBullet(origin, spreadDir.normalized);
+            }
+        }
+
+        private void LaunchSingleBullet(Vector3 origin, Vector3 direction)
+        {
             BulletProjectile bullet = _bulletPool.Count > 0 ? _bulletPool.Pop() : CreateBulletInstance();
             bullet.SetIgnoredRoot(transform.root);
             bullet.Launch(
@@ -326,7 +391,8 @@ namespace Game.HotUpdate
                 _damage,
                 _hitLayerMask,
                 _releaseBulletAction,
-                _bulletHitAction);
+                _bulletHitAction,
+                _bulletPierceCount);
         }
 
         private BulletProjectile CreateBulletInstance()

@@ -39,6 +39,7 @@ namespace Game.HotUpdate
         [SerializeField] private List<EnemySpawnEntry> _spawnEntries = new List<EnemySpawnEntry>();
 
         [Header("持续慢速刷怪与肉鸽节奏")]
+        [SerializeField] private bool _externalDriveOnly = false;
         [SerializeField] private bool _autoStartOnStart = true;
         [SerializeField, Min(0f)] private float _initialSpawnDelay = 1.5f;
         [SerializeField, Min(0.1f)] private float _baseSpawnInterval = 3.0f;
@@ -67,6 +68,9 @@ namespace Game.HotUpdate
         [SerializeField] private LayerMask _obstacleLayerMask = ~0;
         [SerializeField, Min(1)] private int _maxPositionSampleAttempts = 16;
 
+        private static readonly float[] RingRadiusFactors = { 1.0f, 0.75f, 0.55f, 0.4f };
+        private static readonly float[] RingMinDistFactors = { 0.75f, 0.6f, 0.4f, 0.25f };
+
         // 仅使用 int 键与引用类型，避免热更值类型作为泛型参数引发 HybridCLR AOT 补充问题。
         private readonly Dictionary<int, GameObject> _resolvedPrefabs = new Dictionary<int, GameObject>(8);
         private readonly List<AssetHandle> _loadedAssetHandles = new List<AssetHandle>(8);
@@ -82,6 +86,27 @@ namespace Game.HotUpdate
         private bool _hasNavMeshCache;
         private float _spawnTimer;
         private float _spawnRateMultiplier = 1f;
+
+        /// <summary>是否仅由外部导演组件（如 WaveSpawner）驱动生成。</summary>
+        public bool ExternalDriveOnly => _externalDriveOnly;
+
+        /// <summary>当前绑定的玩家 Transform。</summary>
+        public Transform BoundPlayerTransform => _playerTransform;
+
+        /// <summary>当前绑定的玩家控制器。</summary>
+        public PlayerController BoundPlayerController => _playerController;
+
+        /// <summary>当前绑定的玩家经验组件。</summary>
+        public PlayerExperience BoundPlayerExperience => _playerExperience;
+
+        /// <summary>场地生成边界最小值（XZ）。</summary>
+        public Vector2 ArenaBoundsMin => _arenaBoundsMin;
+
+        /// <summary>场地生成边界最大值（XZ）。</summary>
+        public Vector2 ArenaBoundsMax => _arenaBoundsMax;
+
+        /// <summary>是否将生成点夹紧在场地边界内。</summary>
+        public bool ClampToArenaBounds => _clampToArenaBounds;
 
         /// <summary>刷怪器是否处于启动状态。</summary>
         public bool IsRunning { get; private set; }
@@ -143,6 +168,11 @@ namespace Game.HotUpdate
 
         private void Update()
         {
+            if (_externalDriveOnly)
+            {
+                return;
+            }
+
             if (!IsRunning || !IsReady || IsPaused)
             {
                 return;
@@ -294,6 +324,14 @@ namespace Game.HotUpdate
         }
 
         /// <summary>
+        /// 设置是否仅由外部导演组件（如 WaveSpawner）驱动生成。
+        /// </summary>
+        public void SetExternalDriveOnly(bool externalDriveOnly)
+        {
+            _externalDriveOnly = externalDriveOnly;
+        }
+
+        /// <summary>
         /// 暂停或恢复刷怪计时（例如打开肉鸽三选一面板时）。
         /// </summary>
         public void SetSpawningPaused(bool paused)
@@ -352,6 +390,243 @@ namespace Game.HotUpdate
             }
 
             return TrySpawnOneInternal();
+        }
+
+        /// <summary>
+        /// 查找已就绪（已在对象池/预制体字典解析完成）的条目索引（不区分大小写），未找到返回 -1。
+        /// </summary>
+        public int FindEntryIndex(string enemyId)
+        {
+            int readyIdx = FindReadyEntryIndex(enemyId);
+            if (readyIdx >= 0)
+            {
+                return readyIdx;
+            }
+
+            return IsReady ? -1 : FindConfiguredEntryIndex(enemyId);
+        }
+
+        /// <summary>
+        /// 查找配置表中存在有效 Prefab 或 YooAsset 地址的条目索引（不区分大小写），未找到返回 -1。
+        /// </summary>
+        public int FindConfiguredEntryIndex(string enemyId)
+        {
+            if (string.IsNullOrEmpty(enemyId) || _spawnEntries == null)
+            {
+                return -1;
+            }
+
+            for (int i = 0; i < _spawnEntries.Count; i++)
+            {
+                EnemySpawnEntry entry = _spawnEntries[i];
+                if (entry == null)
+                {
+                    continue;
+                }
+
+                bool hasAsset = entry.Prefab != null || !string.IsNullOrEmpty(entry.YooAssetLocation);
+                if (hasAsset && string.Equals(entry.EnemyId, enemyId, System.StringComparison.OrdinalIgnoreCase))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        /// <summary>
+        /// 检查指定 enemyId 的条目是否已加载就绪并可用于 SpawnById。
+        /// </summary>
+        public bool HasReadyEntry(string enemyId)
+        {
+            return FindReadyEntryIndex(enemyId) >= 0;
+        }
+
+        /// <summary>
+        /// 检查配置表或已解析缓存中是否存在指定 enemyId 的有效条目。
+        /// </summary>
+        public bool HasEntry(string enemyId)
+        {
+            return HasReadyEntry(enemyId) || FindConfiguredEntryIndex(enemyId) >= 0;
+        }
+
+        /// <summary>
+        /// 围绕目标在指定首选半径的圆环上采样安全生成点；紧贴边界失败时自动收缩半径重试，最后回退常规采样。
+        /// </summary>
+        public bool TryFindRingSpawnPosition(float preferredRadius, out Vector3 spawnPos, float radiusJitter = 1.5f)
+        {
+            Vector3 refPos = GetReferencePosition();
+            float minDist = Mathf.Max(0f, _minDistanceFromPlayer);
+            float baseTargetRadius = Mathf.Max(0.5f, preferredRadius);
+            float jitter = Mathf.Max(0f, radiusJitter);
+
+            float minX = Mathf.Min(_arenaBoundsMin.x, _arenaBoundsMax.x);
+            float maxX = Mathf.Max(_arenaBoundsMin.x, _arenaBoundsMax.x);
+            float minZ = Mathf.Min(_arenaBoundsMin.y, _arenaBoundsMax.y);
+            float maxZ = Mathf.Max(_arenaBoundsMin.y, _arenaBoundsMax.y);
+
+            int attempts = Mathf.Max(12, _maxPositionSampleAttempts);
+            float angleStep = (Mathf.PI * 2f) / attempts;
+
+            for (int tier = 0; tier < RingRadiusFactors.Length; tier++)
+            {
+                float tierRadius = baseTargetRadius * RingRadiusFactors[tier];
+                float tierMinDist = minDist * RingMinDistFactors[tier];
+                float tierMinDistSq = tierMinDist * tierMinDist;
+                float angleOffset = Random.Range(0f, Mathf.PI * 2f);
+
+                for (int i = 0; i < attempts; i++)
+                {
+                    float angle = angleOffset + i * angleStep + Random.Range(-angleStep * 0.25f, angleStep * 0.25f);
+                    float sampledRadius = tierRadius + Random.Range(-jitter, jitter);
+                    sampledRadius = Mathf.Max(tierMinDist, sampledRadius);
+
+                    Vector3 candidate = new Vector3(
+                        refPos.x + Mathf.Cos(angle) * sampledRadius,
+                        _spawnGroundY,
+                        refPos.z + Mathf.Sin(angle) * sampledRadius);
+
+                    if (_clampToArenaBounds)
+                    {
+                        candidate.x = Mathf.Clamp(candidate.x, minX, maxX);
+                        candidate.z = Mathf.Clamp(candidate.z, minZ, maxZ);
+                    }
+
+                    if (HorizontalDistanceSq(candidate, refPos) < tierMinDistSq)
+                    {
+                        continue;
+                    }
+
+                    if (TryFinalizeSpawnPoint(candidate, out spawnPos))
+                    {
+                        if (_clampToArenaBounds &&
+                            (spawnPos.x < minX || spawnPos.x > maxX || spawnPos.z < minZ || spawnPos.z > maxZ))
+                        {
+                            continue;
+                        }
+
+                        return true;
+                    }
+                }
+            }
+
+            return TryFindSpawnPosition(out spawnPos);
+        }
+
+        /// <summary>
+        /// 按敌人 ID 在安全环形半径内精确生成一只敌人并注入波次倍率与标签。
+        /// </summary>
+        public EnemySpawnTracker SpawnById(
+            string enemyId,
+            float preferredRadius,
+            float hpMultiplier = 1f,
+            float speedMultiplier = 1f,
+            int? experienceRewardOverride = null,
+            bool isElite = false,
+            bool isBoss = false,
+            float scaleMultiplier = 1f,
+            float elapsedSurvivalTimeOverride = -1f)
+        {
+            EnsureContainers();
+            ResolveTargetReferencesIfNeeded();
+
+            if (!IsReady)
+            {
+                _hasNavMeshCache = DetectNavMeshAvailable();
+                TryResolveDirectPrefabsAndCheckReady();
+                if (_resolvedPrefabs.Count > 0)
+                {
+                    PrewarmPools();
+                    IsReady = true;
+                }
+            }
+
+            if (_resolvedPrefabs.Count == 0)
+            {
+                return null;
+            }
+
+            int entryIndex = FindReadyEntryIndex(enemyId);
+            if (entryIndex < 0)
+            {
+                return null;
+            }
+
+            if (!TryFindRingSpawnPosition(preferredRadius, out Vector3 spawnPos))
+            {
+                return null;
+            }
+
+            EnemySpawnEntry entry = _spawnEntries[entryIndex];
+            EnemySpawnTracker tracker = RentFromPool(entryIndex, entry);
+            if (tracker == null)
+            {
+                return null;
+            }
+
+            Vector3 refPos = GetReferencePosition();
+            Vector3 toTarget = refPos - spawnPos;
+            toTarget.y = 0f;
+            Quaternion spawnRot = toTarget.sqrMagnitude > 0.0001f
+                ? Quaternion.LookRotation(toTarget.normalized, Vector3.up)
+                : Quaternion.identity;
+
+            tracker.transform.SetParent(_activeContainer, false);
+            tracker.transform.SetPositionAndRotation(spawnPos, spawnRot);
+            tracker.gameObject.SetActive(true);
+
+            int expReward = experienceRewardOverride.HasValue
+                ? Mathf.Max(0, experienceRewardOverride.Value)
+                : entry.ExperienceReward;
+            float effectiveElapsed = elapsedSurvivalTimeOverride >= 0f
+                ? elapsedSurvivalTimeOverride
+                : ElapsedSurvivalTime;
+
+            var context = new EnemySpawnContext(
+                this,
+                tracker,
+                _playerTransform,
+                _playerController,
+                entry.EnemyId,
+                expReward,
+                hpMultiplier,
+                effectiveElapsed,
+                hpMultiplier,
+                speedMultiplier,
+                isElite,
+                isBoss,
+                scaleMultiplier);
+
+            _activeEnemies.Add(tracker);
+            TotalSpawnedCount++;
+            tracker.MarkSpawned(context);
+            OnEnemySpawned?.Invoke(tracker);
+
+            return tracker;
+        }
+
+        private int FindReadyEntryIndex(string enemyId)
+        {
+            if (string.IsNullOrEmpty(enemyId) || _spawnEntries == null)
+            {
+                return -1;
+            }
+
+            for (int i = 0; i < _spawnEntries.Count; i++)
+            {
+                if (!_resolvedPrefabs.ContainsKey(i))
+                {
+                    continue;
+                }
+
+                EnemySpawnEntry entry = _spawnEntries[i];
+                if (entry != null && string.Equals(entry.EnemyId, enemyId, System.StringComparison.OrdinalIgnoreCase))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
         }
 
         /// <summary>

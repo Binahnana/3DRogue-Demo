@@ -79,6 +79,21 @@ namespace Game.HotUpdate
         internal float AimPlaneHeightOffset => _aimPlaneHeightOffset;
         internal float HitDuration => _hitDuration;
 
+        /// <summary>当前水平移动速度（供升级系统读取快照）。</summary>
+        public float CurrentMoveSpeed => _moveSpeed;
+
+        /// <summary>动态设置水平移动速度（供肉鸽升级系统调用）。</summary>
+        public void SetMoveSpeed(float speed)
+        {
+            _moveSpeed = Mathf.Max(0.1f, speed);
+        }
+
+        /// <summary>动态设置受击硬直时长（供肉鸽升级系统调用）。</summary>
+        public void SetHitDuration(float duration)
+        {
+            _hitDuration = Mathf.Max(0f, duration);
+        }
+
         private void Awake()
         {
             if (_characterController == null) _characterController = GetComponent<CharacterController>();

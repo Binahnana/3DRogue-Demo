@@ -1,0 +1,172 @@
+using System.Collections.Generic;
+
+namespace Game.HotUpdate
+{
+    /// <summary>
+    /// 默认 P0/P1 肉鸽升级词条静态配置表（与 DefaultWaveTable 风格保持一致）。
+    /// </summary>
+    public static class DefaultUpgradeTable
+    {
+        private static readonly List<UpgradeDefinition> s_definitions = new List<UpgradeDefinition>(10)
+        {
+            new UpgradeDefinition(
+                id: UpgradeId.ExpandedMagazine,
+                title: "扩容弹匣",
+                description: "弹匣容量 <color=#4ADE80>+4</color>，并立即补齐新增子弹。",
+                category: UpgradeCategory.Weapon,
+                rarity: UpgradeRarity.Common,
+                maxStacks: 5,
+                baseWeight: 100,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 4f),
+
+            new UpgradeDefinition(
+                id: UpgradeId.TacticalVest,
+                title: "战术背心",
+                description: "最大生命值 <color=#4ADE80>+25</color>，并同步抬高当前生命值。",
+                category: UpgradeCategory.Survival,
+                rarity: UpgradeRarity.Common,
+                maxStacks: 5,
+                baseWeight: 95,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 25f),
+
+            new UpgradeDefinition(
+                id: UpgradeId.FieldBandage,
+                title: "应急绷带",
+                description: "立即回复 <color=#4ADE80>35%</color> 最大生命值。",
+                category: UpgradeCategory.Survival,
+                rarity: UpgradeRarity.Common,
+                maxStacks: 0,
+                baseWeight: 70,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 0.35f),
+
+            new UpgradeDefinition(
+                id: UpgradeId.CombatAnalysis,
+                title: "作战分析",
+                description: "经验获取倍率 <color=#4ADE80>+20%</color>。",
+                category: UpgradeCategory.Utility,
+                rarity: UpgradeRarity.Rare,
+                maxStacks: 3,
+                baseWeight: 60,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 0.20f),
+
+            new UpgradeDefinition(
+                id: UpgradeId.HighExplosiveAmmo,
+                title: "高爆弹药",
+                description: "基础子弹伤害 <color=#4ADE80>+20%</color>。",
+                category: UpgradeCategory.Weapon,
+                rarity: UpgradeRarity.Common,
+                maxStacks: 5,
+                baseWeight: 105,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 0.20f),
+
+            new UpgradeDefinition(
+                id: UpgradeId.RapidTrigger,
+                title: "快速扳机",
+                description: "射击冷却缩短 <color=#4ADE80>12%</color>（最低 0.07s）。",
+                category: UpgradeCategory.Weapon,
+                rarity: UpgradeRarity.Common,
+                maxStacks: 5,
+                baseWeight: 95,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 0.88f),
+
+            new UpgradeDefinition(
+                id: UpgradeId.QuickReload,
+                title: "敏捷装填",
+                description: "换弹时间缩短 <color=#4ADE80>15%</color>（最低 0.45s）。",
+                category: UpgradeCategory.Weapon,
+                rarity: UpgradeRarity.Common,
+                maxStacks: 4,
+                baseWeight: 85,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 0.85f),
+
+            new UpgradeDefinition(
+                id: UpgradeId.LightFootwork,
+                title: "轻装疾行",
+                description: "移动速度提升 <color=#4ADE80>10%</color>。",
+                category: UpgradeCategory.Utility,
+                rarity: UpgradeRarity.Common,
+                maxStacks: 4,
+                baseWeight: 85,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 0.10f),
+
+            new UpgradeDefinition(
+                id: UpgradeId.PiercingRounds,
+                title: "穿透弹头",
+                description: "子弹可额外穿透 <color=#4ADE80>+1</color> 个敌人。",
+                category: UpgradeCategory.Special,
+                rarity: UpgradeRarity.Rare,
+                maxStacks: 3,
+                baseWeight: 55,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 1f),
+
+            new UpgradeDefinition(
+                id: UpgradeId.FanMultishot,
+                title: "扇形散射",
+                description: "每次开火额外发射 <color=#4ADE80>+1</color> 发子弹，呈小角度扇形扩散。",
+                category: UpgradeCategory.Special,
+                rarity: UpgradeRarity.Epic,
+                maxStacks: 2,
+                baseWeight: 32,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 1f)
+        };
+
+        /// <summary>获取只读默认词条列表。</summary>
+        public static IReadOnlyList<UpgradeDefinition> All => s_definitions;
+
+        /// <summary>根据 ID 查找词条定义，未找到返回 null。</summary>
+        public static UpgradeDefinition FindById(int id)
+        {
+            for (int i = 0; i < s_definitions.Count; i++)
+            {
+                if (s_definitions[i].Id == id)
+                {
+                    return s_definitions[i];
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>获取分类中文名。</summary>
+        public static string GetCategoryName(int category)
+        {
+            switch (category)
+            {
+                case UpgradeCategory.Weapon:
+                    return "火力";
+                case UpgradeCategory.Survival:
+                    return "生存";
+                case UpgradeCategory.Utility:
+                    return "机动";
+                case UpgradeCategory.Special:
+                    return "机制";
+                default:
+                    return "通用";
+            }
+        }
+
+        /// <summary>获取稀有度中文名。</summary>
+        public static string GetRarityName(int rarity)
+        {
+            switch (rarity)
+            {
+                case UpgradeRarity.Rare:
+                    return "稀有";
+                case UpgradeRarity.Epic:
+                    return "史诗";
+                default:
+                    return "普通";
+            }
+        }
+    }
+}

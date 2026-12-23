@@ -57,8 +57,7 @@ namespace Game.HotUpdate
                     return;
                 }
 
-                float dist = GetHorizontalDistanceToTarget(ctx);
-                ctx.ChangeState(dist <= ctx.AttackRange ? ZombieStateId.Idle : ZombieStateId.Chase);
+                ctx.ChangeState(ctx.CanAttackTargetFromCurrentPosition() ? ZombieStateId.Idle : ZombieStateId.Chase);
             }
         }
 

@@ -31,8 +31,23 @@ namespace Game.HotUpdate
         /// <summary>生成时刻的累计生存时长（秒）。</summary>
         public float ElapsedSurvivalTime { get; }
 
+        /// <summary>本次生成的生命值倍率（旧构造下等同 DifficultyMultiplier）。</summary>
+        public float HealthMultiplier { get; }
+
+        /// <summary>本次生成的移动速度倍率（旧构造下默认 1）。</summary>
+        public float SpeedMultiplier { get; }
+
+        /// <summary>本次生成是否为精英单位（旧构造下默认 false）。</summary>
+        public bool IsElite { get; }
+
+        /// <summary>本次生成是否为 Boss 单位（旧构造下默认 false）。</summary>
+        public bool IsBoss { get; }
+
+        /// <summary>本次生成的体型缩放倍率（旧构造下默认 1）。</summary>
+        public float ScaleMultiplier { get; }
+
         /// <summary>
-        /// 初始化敌人生成上下文。
+        /// 初始化敌人生成上下文（兼容旧版 8 参数签名）。
         /// </summary>
         public EnemySpawnContext(
             EnemySpawner spawner,
@@ -43,6 +58,40 @@ namespace Game.HotUpdate
             int experienceReward,
             float difficultyMultiplier,
             float elapsedSurvivalTime)
+            : this(
+                spawner,
+                tracker,
+                targetPlayer,
+                playerController,
+                enemyId,
+                experienceReward,
+                difficultyMultiplier,
+                elapsedSurvivalTime,
+                difficultyMultiplier,
+                1f,
+                false,
+                false,
+                1f)
+        {
+        }
+
+        /// <summary>
+        /// 初始化包含生命/移速/精英/Boss/缩放扩展字段的敌人生成上下文。
+        /// </summary>
+        public EnemySpawnContext(
+            EnemySpawner spawner,
+            EnemySpawnTracker tracker,
+            Transform targetPlayer,
+            PlayerController playerController,
+            string enemyId,
+            int experienceReward,
+            float difficultyMultiplier,
+            float elapsedSurvivalTime,
+            float healthMultiplier,
+            float speedMultiplier,
+            bool isElite,
+            bool isBoss,
+            float scaleMultiplier)
         {
             Spawner = spawner;
             Tracker = tracker;
@@ -52,6 +101,11 @@ namespace Game.HotUpdate
             ExperienceReward = experienceReward;
             DifficultyMultiplier = difficultyMultiplier;
             ElapsedSurvivalTime = elapsedSurvivalTime;
+            HealthMultiplier = healthMultiplier;
+            SpeedMultiplier = speedMultiplier;
+            IsElite = isElite;
+            IsBoss = isBoss;
+            ScaleMultiplier = scaleMultiplier;
         }
     }
 

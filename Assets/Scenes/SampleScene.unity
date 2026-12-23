@@ -5342,6 +5342,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 177426987}
+  - component: {fileID: 177426988}
   m_Layer: 0
   m_Name: Map
   m_TagString: Untagged
@@ -5369,6 +5370,26 @@ Transform:
   - {fileID: 1491476533}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &177426988
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 177426986}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 1
+  m_Area: 1
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 0
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffff
 --- !u!1 &179892858
 GameObject:
   m_ObjectHideFlags: 0
@@ -5725,6 +5746,7 @@ RectTransform:
   m_Children:
   - {fileID: 1226333012}
   - {fileID: 1343359248}
+  - {fileID: 1999000002}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
@@ -6292,8 +6314,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshSurface
   m_SerializedVersion: 0
   m_AgentTypeID: 0
-  m_CollectObjects: 0
-  m_Size: {x: 10, y: 10, z: 10}
+  m_CollectObjects: 1
+  m_Size: {x: 44, y: 10, z: 44}
   m_Center: {x: 0, y: 2, z: 0}
   m_LayerMask:
     serializedVersion: 2
@@ -14714,7 +14736,7 @@ MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 8178118367796066783, guid: 1d55c2edf731ab84e901c0bda9bd41b3, type: 3}
   m_PrefabInstance: {fileID: 1884728644}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
+  m_GameObject: {fileID: 912555540}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: bea18dcd52ca43c4e87e8815e5b07ff2, type: 3}
@@ -22493,6 +22515,11 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 911019827}
   m_Mesh: {fileID: 10206, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!1 &912555540 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 9083937308576134119, guid: 1d55c2edf731ab84e901c0bda9bd41b3, type: 3}
+  m_PrefabInstance: {fileID: 1884728644}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &913423691
 GameObject:
   m_ObjectHideFlags: 0
@@ -48034,7 +48061,10 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 9083937308576134119, guid: 1d55c2edf731ab84e901c0bda9bd41b3, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1884728653}
   m_SourcePrefab: {fileID: 100100000, guid: 1d55c2edf731ab84e901c0bda9bd41b3, type: 3}
 --- !u!4 &1884728645 stripped
 Transform:
@@ -48046,7 +48076,7 @@ MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 6764279988719684633, guid: 1d55c2edf731ab84e901c0bda9bd41b3, type: 3}
   m_PrefabInstance: {fileID: 1884728644}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
+  m_GameObject: {fileID: 912555540}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 114fdb30494e79a42abe2b218d8d8ca0, type: 3}
@@ -48057,7 +48087,7 @@ MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 4065808504447874967, guid: 1d55c2edf731ab84e901c0bda9bd41b3, type: 3}
   m_PrefabInstance: {fileID: 1884728644}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
+  m_GameObject: {fileID: 912555540}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: b9058d881cce422478ff7f37905929dd, type: 3}
@@ -48068,12 +48098,32 @@ MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 3982099715845067009, guid: 1d55c2edf731ab84e901c0bda9bd41b3, type: 3}
   m_PrefabInstance: {fileID: 1884728644}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
+  m_GameObject: {fileID: 912555540}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 9738f7aed6e67d54c9a08bfc1fa7d9a7, type: 3}
   m_Name: 
   m_EditorClassIdentifier: HotUpdate::Game.HotUpdate.PlayerHealth
+--- !u!114 &1884728653
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 912555540}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e3fdca004f2d45fe8abbed571a8abd5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.AI.Navigation::Unity.AI.Navigation.NavMeshModifier
+  m_SerializedVersion: 0
+  m_OverrideArea: 0
+  m_Area: 0
+  m_OverrideGenerateLinks: 0
+  m_GenerateLinks: 0
+  m_IgnoreFromBuild: 1
+  m_ApplyToChildren: 1
+  m_AffectedAgents: ffffffff
 --- !u!1 &1886550491
 GameObject:
   m_ObjectHideFlags: 0
@@ -48264,6 +48314,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1888386667}
   - component: {fileID: 1888386666}
+  - component: {fileID: 1888386668}
   m_Layer: 0
   m_Name: EnemySpawner
   m_TagString: Untagged
@@ -48291,9 +48342,24 @@ MonoBehaviour:
     _prefab: {fileID: 5156943762744052580, guid: 710d1df51efe88140bf99c0967640bc0, type: 3}
     _yooAssetLocation: Zombie
     _weight: 1
-    _experienceReward: 15
+    _experienceReward: 10
     _unlockElapsedTime: 0
-    _prewarmCount: 4
+    _prewarmCount: 6
+  - _enemyId: ZombiePlus
+    _prefab: {fileID: 5921367157248738129, guid: f94c577fdd00e594abc50fdff8f3ff17, type: 3}
+    _yooAssetLocation: ZombiePlus
+    _weight: 0
+    _experienceReward: 45
+    _unlockElapsedTime: 0
+    _prewarmCount: 2
+  - _enemyId: Boss
+    _prefab: {fileID: 3708191978934035029, guid: 604f2b78e497096488cca495fa9dd6fb, type: 3}
+    _yooAssetLocation: Boss
+    _weight: 0
+    _experienceReward: 500
+    _unlockElapsedTime: 0
+    _prewarmCount: 1
+  _externalDriveOnly: 1
   _autoStartOnStart: 1
   _initialSpawnDelay: 1.5
   _baseSpawnInterval: 3
@@ -48310,8 +48376,8 @@ MonoBehaviour:
   _minDistanceFromPlayer: 7
   _maxDistanceFromPlayer: 13
   _clampToArenaBounds: 1
-  _arenaBoundsMin: {x: -22, y: -22}
-  _arenaBoundsMax: {x: 22, y: 22}
+  _arenaBoundsMin: {x: -20, y: -20}
+  _arenaBoundsMax: {x: 20, y: 20}
   _spawnGroundY: 0
   _useNavMeshProjection: 1
   _navMeshSampleRadius: 2
@@ -48336,6 +48402,151 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1888386668
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1888386665}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b621df0371e95254e8c36c229b119894, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: HotUpdate::Game.HotUpdate.WaveSpawner
+  _enemySpawner: {fileID: 1888386666}
+  _player: {fileID: 0}
+  _playerController: {fileID: 0}
+  _playerExperience: {fileID: 0}
+  _spawnRadius: 18
+  _eliteRadiusOffset: 2
+  _bossRadiusOffset: 4
+  _normalEnemyId: Zombie
+  _eliteEnemyId: ZombiePlus
+  _bossEnemyId: Boss
+  _eliteHpFactor: 1
+  _eliteSpeedFactor: 0.95
+  _bossSpeedFactor: 0.9
+  _placeholderBossHpFactor: 4
+  _placeholderBossSpeedFactor: 0.85
+  _placeholderBossScaleMultiplier: 1.35
+  _initialNormalSpawnDelay: 1.5
+  _eliteHardAliveCapPadding: 8
+  _autoStartOnStart: 1
+  _pauseWhenPlayerDead: 1
+  _waves:
+  - waveIndex: 1
+    waveName: "\u521D\u6F6E\u70ED\u8EAB"
+    startTime: 0
+    endTime: 60
+    spawnInterval: 2.6
+    spawnCountPerTick: 1
+    maxActiveEnemies: 10
+    hpMultiplier: 1
+    speedMultiplier: 1
+    normalExpReward: 10
+    hasElite: 0
+    eliteInterval: 40
+    eliteSpawnCount: 1
+    eliteExpReward: 45
+    isBossWave: 0
+    bossExpReward: 500
+  - waveIndex: 2
+    waveName: "\u611F\u67D3\u6269\u6563"
+    startTime: 60
+    endTime: 150
+    spawnInterval: 2.2
+    spawnCountPerTick: 2
+    maxActiveEnemies: 16
+    hpMultiplier: 1.15
+    speedMultiplier: 1.04
+    normalExpReward: 12
+    hasElite: 1
+    eliteInterval: 35
+    eliteSpawnCount: 1
+    eliteExpReward: 45
+    isBossWave: 0
+    bossExpReward: 500
+  - waveIndex: 3
+    waveName: "\u5C38\u6F6E\u521D\u73B0"
+    startTime: 150
+    endTime: 240
+    spawnInterval: 1.8
+    spawnCountPerTick: 2
+    maxActiveEnemies: 22
+    hpMultiplier: 1.35
+    speedMultiplier: 1.08
+    normalExpReward: 14
+    hasElite: 1
+    eliteInterval: 35
+    eliteSpawnCount: 1
+    eliteExpReward: 55
+    isBossWave: 0
+    bossExpReward: 500
+  - waveIndex: 4
+    waveName: "\u7CBE\u82F1\u538B\u8FEB"
+    startTime: 240
+    endTime: 360
+    spawnInterval: 1.5
+    spawnCountPerTick: 3
+    maxActiveEnemies: 28
+    hpMultiplier: 1.65
+    speedMultiplier: 1.12
+    normalExpReward: 16
+    hasElite: 1
+    eliteInterval: 32
+    eliteSpawnCount: 2
+    eliteExpReward: 65
+    isBossWave: 0
+    bossExpReward: 500
+  - waveIndex: 5
+    waveName: "\u9AD8\u538B\u5C38\u6F6E"
+    startTime: 360
+    endTime: 480
+    spawnInterval: 1.25
+    spawnCountPerTick: 3
+    maxActiveEnemies: 34
+    hpMultiplier: 2
+    speedMultiplier: 1.16
+    normalExpReward: 18
+    hasElite: 1
+    eliteInterval: 30
+    eliteSpawnCount: 2
+    eliteExpReward: 80
+    isBossWave: 0
+    bossExpReward: 500
+  - waveIndex: 6
+    waveName: "\u51B3\u6218\u524D\u591C"
+    startTime: 480
+    endTime: 600
+    spawnInterval: 1.05
+    spawnCountPerTick: 4
+    maxActiveEnemies: 40
+    hpMultiplier: 2.4
+    speedMultiplier: 1.2
+    normalExpReward: 20
+    hasElite: 1
+    eliteInterval: 28
+    eliteSpawnCount: 3
+    eliteExpReward: 95
+    isBossWave: 0
+    bossExpReward: 500
+  - waveIndex: 7
+    waveName: "\u7EC8\u7109\u964D\u4E34"
+    startTime: 600
+    endTime: 99999
+    spawnInterval: 1.4
+    spawnCountPerTick: 3
+    maxActiveEnemies: 36
+    hpMultiplier: 2.8
+    speedMultiplier: 1.22
+    normalExpReward: 22
+    hasElite: 1
+    eliteInterval: 40
+    eliteSpawnCount: 2
+    eliteExpReward: 110
+    isBossWave: 1
+    bossExpReward: 500
 --- !u!1 &1895128787
 GameObject:
   m_ObjectHideFlags: 0
@@ -51621,6 +51832,98 @@ Transform:
   - {fileID: 1428319774}
   m_Father: {fileID: 743449079}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1999000001
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1999000002}
+  - component: {fileID: 1999000003}
+  - component: {fileID: 1999000004}
+  - component: {fileID: 1999000005}
+  m_Layer: 5
+  m_Name: CrosshairCursor
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &1999000002
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1999000001}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 192422228}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0.5, y: 0.5}
+  m_AnchorMax: {x: 0.5, y: 0.5}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 48, y: 48}
+  m_Pivot: {x: 0.5, y: 0.5}
+--- !u!222 &1999000003
+CanvasRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1999000001}
+  m_CullTransparentMesh: 1
+--- !u!114 &1999000004
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1999000001}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1344c3c82d62a2a41a3576d8abb8e3ea, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.RawImage
+  m_Material: {fileID: 0}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_RaycastTarget: 0
+  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
+  m_Maskable: 1
+  m_OnCullStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  m_Texture: {fileID: 2800000, guid: dc7eb94056b536a4a9f810db7b171332, type: 3}
+  m_UVRect:
+    serializedVersion: 2
+    x: 0
+    y: 0
+    width: 1
+    height: 1
+--- !u!114 &1999000005
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1999000001}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ac7c028c66dc426a81be4d91de2dbf1d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: HotUpdate::Game.HotUpdate.CrosshairCursorController
+  _crosshairImage: {fileID: 1999000004}
+  _crosshairTexture: {fileID: 2800000, guid: dc7eb94056b536a4a9f810db7b171332, type: 3}
+  _inputHandler: {fileID: 0}
+  _crosshairSize: {x: 48, y: 48}
+  _crosshairColor: {r: 1, g: 1, b: 1, a: 1}
+  _hideSystemCursor: 1
+  _confineCursor: 0
 --- !u!1 &2000651345
 GameObject:
   m_ObjectHideFlags: 0

@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using Game.HotUpdate;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.AI;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
 namespace Game.Tests.PlayMode
@@ -529,6 +531,166 @@ namespace Game.Tests.PlayMode
             Assert.AreEqual(ZombieStateId.Hit, zombie.CurrentState);
 
             yield return WaitUntil(() => zombie.CurrentState == ZombieStateId.Chase, 1.0f, "硬直结束后应切入 Chase 追击攻击者");
+        }
+
+        [UnityTest]
+        public IEnumerator ChaseAndAttack_BlockedByWall_DoesNotAttackThroughWall_AndHitsWhenClear()
+        {
+            var zombie = CreateStandaloneZombie(Vector3.zero);
+            zombie.ConfigureTimingsForTesting(
+                detectionRange: 10f,
+                loseTargetRange: 20f,
+                moveSpeed: 0.05f,
+                attackRange: 1.6f,
+                attackHitRange: 2.1f,
+                attackHitTime: 0.08f,
+                attackDuration: 0.25f,
+                attackCooldown: 0.5f);
+
+            var targetGo = Track(new GameObject("TestWallBlockedTarget"));
+            targetGo.transform.position = new Vector3(0f, 0f, 1.3f);
+            var dummy = targetGo.AddComponent<DummyDamageable>();
+
+            var wallGo = Track(new GameObject("TestBlockingWall"));
+            wallGo.transform.position = new Vector3(0f, 0.6f, 0.65f);
+            var wallCol = wallGo.AddComponent<BoxCollider>();
+            wallCol.size = new Vector3(3.0f, 1.2f, 0.4f);
+            Physics.SyncTransforms();
+
+            bool enteredAttackWhileBlocked = false;
+            zombie.OnStateChanged += (prev, curr) =>
+            {
+                if (curr == ZombieStateId.Attack && wallGo != null)
+                {
+                    enteredAttackWhileBlocked = true;
+                }
+            };
+
+            zombie.SetTarget(targetGo.transform);
+
+            float blockedElapsed = 0f;
+            while (blockedElapsed < 0.5f)
+            {
+                blockedElapsed += Time.deltaTime;
+                yield return null;
+            }
+
+            Assert.IsFalse(enteredAttackWhileBlocked, "墙体阻挡时僵尸不应进入 Attack 状态。");
+            Assert.AreEqual(ZombieStateId.Chase, zombie.CurrentState, "墙体阻挡时僵尸应保持 Chase 状态绕路。");
+            Assert.AreEqual(0, dummy.HitCount, "墙体阻挡时僵尸不应隔墙命中目标。");
+
+            Object.DestroyImmediate(wallGo);
+            Physics.SyncTransforms();
+
+            yield return WaitUntil(() => zombie.CurrentState == ZombieStateId.Attack, 1.0f, "移除墙体后僵尸应立即进入 Attack 状态");
+            yield return WaitUntil(() => dummy.HitCount > 0, 1.0f, "移除墙体后僵尸攻击应命中目标");
+            Assert.Greater(dummy.TotalDamageReceived, 0f);
+        }
+
+        [UnityTest]
+        public IEnumerator SampleScene_NavMeshAndZombieChase_NavigatesAroundObstacleWithoutPenetrating()
+        {
+            var loadOp = SceneManager.LoadSceneAsync("SampleScene", LoadSceneMode.Single);
+            Assert.IsNotNull(loadOp, "未能加载 SampleScene。");
+            while (!loadOp.isDone)
+            {
+                yield return null;
+            }
+
+            var spawner = Object.FindFirstObjectByType<EnemySpawner>();
+            if (spawner != null)
+            {
+                spawner.StopSpawning(true);
+            }
+
+            yield return null;
+
+            var map = GameObject.Find("/Map");
+            Assert.IsNotNull(map, "SampleScene 中应存在 /Map 节点。");
+
+            Collider[] mapCols = map.GetComponentsInChildren<Collider>(true);
+            Assert.Greater(mapCols.Length, 0, "/Map 下应存在障碍物碰撞体。");
+
+            int leakGround = 0;
+            int leakTop = 0;
+            Collider barrierCol = null;
+            for (int i = 0; i < mapCols.Length; i++)
+            {
+                Collider col = mapCols[i];
+                if (col.name == "Barrier_NE_Mid" || (col.transform.parent != null && col.transform.parent.name == "Barrier_NE_Mid"))
+                {
+                    barrierCol = col;
+                }
+
+                Bounds b = col.bounds;
+                Vector3 gPt = new Vector3(b.center.x, 0.05f, b.center.z);
+                if (NavMesh.SamplePosition(gPt, out _, 0.1f, NavMesh.AllAreas))
+                {
+                    leakGround++;
+                }
+
+                Vector3 tPt = new Vector3(b.center.x, b.max.y + 0.05f, b.center.z);
+                if (NavMesh.SamplePosition(tPt, out NavMeshHit th, 0.25f, NavMesh.AllAreas) && th.position.y >= b.max.y - 0.15f)
+                {
+                    leakTop++;
+                }
+            }
+
+            Assert.AreEqual(0, leakGround, $"/Map 障碍物地面 NavMesh 渗漏数应为 0，实际={leakGround}。");
+            Assert.AreEqual(0, leakTop, $"/Map 障碍物顶面 NavMesh 渗漏数应为 0，实际={leakTop}。");
+            Assert.IsNotNull(barrierCol, "SampleScene 中应存在 Barrier_NE_Mid 碰撞体。");
+
+            Bounds barrierBounds = barrierCol.bounds;
+            Vector3 startPos = new Vector3(5.2f, 0f, 9.8f);
+            Vector3 targetPos = new Vector3(5.2f, 0f, 13.8f);
+
+            var targetGo = Track(new GameObject("TestObstacleTarget"));
+            targetGo.transform.position = targetPos;
+
+            var zombie = CreateStandaloneZombie(startPos, useRealPrefab: true);
+            zombie.ConfigureTimingsForTesting(
+                detectionRange: 20f,
+                loseTargetRange: 30f,
+                moveSpeed: 3.5f,
+                attackRange: 1.6f);
+            zombie.SetTarget(targetGo.transform);
+
+            var agent = zombie.GetComponent<NavMeshAgent>();
+            Assert.IsNotNull(agent, "Zombie.prefab 应包含 NavMeshAgent。");
+
+            yield return null;
+            yield return null;
+
+            Assert.IsTrue(agent.enabled && agent.isOnNavMesh, "僵尸在 SampleScene 中应成功绑定到 NavMesh。");
+
+            bool penetratedBarrier = false;
+            float maxAbsDeltaX = 0f;
+            float elapsed = 0f;
+            while (elapsed < 1.6f)
+            {
+                Assert.IsTrue(agent.enabled && agent.isOnNavMesh, "追击过程中僵尸应始终保持在 NavMesh 上。");
+
+                Vector3 pos = zombie.transform.position;
+                bool insideX = pos.x > barrierBounds.min.x + 0.02f && pos.x < barrierBounds.max.x - 0.02f;
+                bool insideZ = pos.z > barrierBounds.min.z + 0.02f && pos.z < barrierBounds.max.z - 0.02f;
+                if (insideX && insideZ)
+                {
+                    penetratedBarrier = true;
+                    break;
+                }
+
+                float dx = Mathf.Abs(pos.x - startPos.x);
+                if (dx > maxAbsDeltaX)
+                {
+                    maxAbsDeltaX = dx;
+                }
+
+                elapsed += Time.deltaTime;
+                yield return null;
+            }
+
+            Assert.IsFalse(penetratedBarrier, $"僵尸不应穿透 Barrier_NE_Mid 碰撞体（当前位置={zombie.transform.position}, 障碍边界={barrierBounds}）。");
+            Assert.Greater(maxAbsDeltaX, 0.5f, $"僵尸应绕过 Barrier_NE_Mid 而非直线顶墙穿障（maxAbsDeltaX={maxAbsDeltaX:F3}）。");
         }
     }
 }

@@ -25,8 +25,17 @@ namespace Game.HotUpdate
         /// <summary>当前会话的玩家经验与肉鸽成长组件。</summary>
         public PlayerExperience CurrentPlayerExperience { get; private set; }
 
+        /// <summary>当前会话的玩家局内升级状态组件。</summary>
+        public PlayerUpgradeState CurrentPlayerUpgradeState { get; private set; }
+
+        /// <summary>当前会话绑定的肉鸽升级流程控制器。</summary>
+        public LevelUpFlowController ActiveLevelUpFlow { get; private set; }
+
         /// <summary>当前会话绑定的敌人刷怪控制器。</summary>
         public EnemySpawner ActiveEnemySpawner { get; private set; }
+
+        /// <summary>当前会话绑定的波次刷怪导演。</summary>
+        public WaveSpawner ActiveWaveSpawner { get; private set; }
 
         /// <summary>当前会话绑定的主摄像机。</summary>
         public Camera ActiveCamera { get; private set; }
@@ -111,7 +120,16 @@ namespace Game.HotUpdate
             }
 
             ActiveEnemySpawner = FindFirstObjectByType<EnemySpawner>();
-            if (ActiveEnemySpawner != null)
+            ActiveWaveSpawner = FindFirstObjectByType<WaveSpawner>();
+            if (ActiveWaveSpawner != null)
+            {
+                ActiveWaveSpawner.BindTarget(CurrentPlayer.transform, CurrentPlayer, CurrentPlayerExperience);
+                if (!ActiveWaveSpawner.IsRunning)
+                {
+                    ActiveWaveSpawner.StartWaves();
+                }
+            }
+            else if (ActiveEnemySpawner != null)
             {
                 ActiveEnemySpawner.BindTarget(CurrentPlayer.transform, CurrentPlayer, CurrentPlayerExperience);
                 if (!ActiveEnemySpawner.IsRunning)
@@ -135,6 +153,32 @@ namespace Game.HotUpdate
                     CurrentPlayerExperience,
                     CurrentPlayer.GetComponent<PistolWeapon>());
             }
+
+            CurrentPlayerUpgradeState = CurrentPlayer.GetComponent<PlayerUpgradeState>();
+            if (CurrentPlayerUpgradeState == null)
+            {
+                CurrentPlayerUpgradeState = CurrentPlayer.gameObject.AddComponent<PlayerUpgradeState>();
+            }
+            CurrentPlayerUpgradeState.EnsureInitialized(
+                CurrentPlayer,
+                CurrentPlayerHealth,
+                CurrentPlayerExperience,
+                CurrentPlayer.GetComponent<PistolWeapon>());
+
+            ActiveLevelUpFlow = FindFirstObjectByType<LevelUpFlowController>();
+            if (ActiveLevelUpFlow == null)
+            {
+                ActiveLevelUpFlow = gameObject.AddComponent<LevelUpFlowController>();
+            }
+            ActiveLevelUpFlow.Bind(
+                CurrentPlayerExperience,
+                CurrentPlayerHealth,
+                CurrentPlayerUpgradeState,
+                CurrentPlayer.GetComponent<PlayerInputHandler>(),
+                ActiveWaveSpawner,
+                ActiveEnemySpawner,
+                FindFirstObjectByType<CrosshairCursorController>(),
+                FindFirstObjectByType<LevelUpPanelController>());
 
             ActiveCamera = Camera.main;
             if (ActiveCamera == null)
@@ -161,7 +205,7 @@ namespace Game.HotUpdate
 
             IsReady = true;
             _initCoroutine = null;
-            Debug.Log($"[GameSession] 初始化完成！Player={CurrentPlayer.name}, Camera={(ActiveCamera != null ? ActiveCamera.name : "null")}, Spawner={(ActiveEnemySpawner != null ? ActiveEnemySpawner.name : "none")}");
+            Debug.Log($"[GameSession] 初始化完成！Player={CurrentPlayer.name}, Camera={(ActiveCamera != null ? ActiveCamera.name : "null")}, Spawner={(ActiveEnemySpawner != null ? ActiveEnemySpawner.name : "none")}, WaveSpawner={(ActiveWaveSpawner != null ? ActiveWaveSpawner.name : "none")}");
         }
 
         private void OnDestroy()

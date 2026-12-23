@@ -9,17 +9,21 @@ namespace Game.HotUpdate
     public sealed class BulletProjectile : MonoBehaviour
     {
         private const int HitBufferSize = 8;
+        private const int MaxTrackedHits = 8;
 
         private static Material s_sharedTracerMaterial;
         private static Mesh s_sharedTracerMesh;
 
         private readonly RaycastHit[] _hitBuffer = new RaycastHit[HitBufferSize];
+        private readonly Collider[] _hitColliders = new Collider[MaxTrackedHits];
 
         private Vector3 _direction;
         private float _speed;
         private float _maxDistance;
         private float _traveledDistance;
         private float _damage;
+        private int _remainingPierceCount;
+        private int _hitColliderCount;
         private LayerMask _hitMask;
         private Transform _ignoredRoot;
         private Action<BulletProjectile> _onRelease;
@@ -57,13 +61,16 @@ namespace Game.HotUpdate
             float damage,
             LayerMask hitMask,
             Action<BulletProjectile> onRelease,
-            Action<RaycastHit, float> onHit = null)
+            Action<RaycastHit, float> onHit = null,
+            int pierceCount = 0)
         {
             _direction = direction.sqrMagnitude > 0.0001f ? direction.normalized : Vector3.forward;
             _speed = speed;
             _maxDistance = maxDistance;
             _traveledDistance = 0f;
             _damage = damage;
+            _remainingPierceCount = Mathf.Max(0, pierceCount);
+            _hitColliderCount = 0;
             _hitMask = hitMask;
             _onRelease = onRelease;
             _onHit = onHit;
@@ -99,6 +106,20 @@ namespace Game.HotUpdate
                 transform.position = closestHit.point;
                 var hitCallback = _onHit;
                 float hitDamage = _damage;
+                bool canPierce = _remainingPierceCount > 0 && IsDamageableHit(closestHit.collider);
+                if (canPierce)
+                {
+                    _remainingPierceCount--;
+                    RecordHitCollider(closestHit.collider);
+                    hitCallback?.Invoke(closestHit, hitDamage);
+                    _traveledDistance += Mathf.Max(0f, closestHit.distance);
+                    if (_traveledDistance >= _maxDistance)
+                    {
+                        ReleaseSelf();
+                    }
+                    return;
+                }
+
                 ReleaseSelf();
                 hitCallback?.Invoke(closestHit, hitDamage);
                 return;
@@ -144,6 +165,11 @@ namespace Game.HotUpdate
                     continue;
                 }
 
+                if (HasAlreadyHit(hit.collider))
+                {
+                    continue;
+                }
+
                 if (hit.distance < bestDist)
                 {
                     bestDist = hit.distance;
@@ -155,6 +181,34 @@ namespace Game.HotUpdate
             return found;
         }
 
+        private bool IsDamageableHit(Collider col)
+        {
+            return col != null && col.GetComponentInParent<IDamageable>() != null;
+        }
+
+        private bool HasAlreadyHit(Collider col)
+        {
+            for (int i = 0; i < _hitColliderCount; i++)
+            {
+                if (_hitColliders[i] == col)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private void RecordHitCollider(Collider col)
+        {
+            if (col == null || _hitColliderCount >= _hitColliders.Length)
+            {
+                return;
+            }
+
+            _hitColliders[_hitColliderCount++] = col;
+        }
+
         private void ReleaseSelf()
         {
             if (!_isActive)
@@ -164,6 +218,12 @@ namespace Game.HotUpdate
 
             _isActive = false;
             _ignoredRoot = null;
+            _remainingPierceCount = 0;
+            for (int i = 0; i < _hitColliderCount; i++)
+            {
+                _hitColliders[i] = null;
+            }
+            _hitColliderCount = 0;
             var releaseCallback = _onRelease;
             _onRelease = null;
             _onHit = null;

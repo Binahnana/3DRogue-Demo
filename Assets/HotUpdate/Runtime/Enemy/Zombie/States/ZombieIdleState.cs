@@ -31,7 +31,7 @@ namespace Game.HotUpdate
             if (ctx.HasLiveTarget)
             {
                 float dist = GetHorizontalDistanceToTarget(ctx);
-                if (dist <= ctx.AttackRange)
+                if (dist <= ctx.AttackRange && ctx.HasClearMeleeLineToTarget())
                 {
                     ctx.RotateTowardsTarget(dt);
                     if (ctx.IsAttackCooldownReady)

@@ -28,6 +28,9 @@ namespace Game.HotUpdate
             float damage,
             bool isFatal);
 
+        /// <summary>僵尸状态复位回调委托（对象池生成、独立初始化或复活后触发）。</summary>
+        public delegate void ZombieResetHandler(ZombieController zombie);
+
         [Header("组件引用")]
         [SerializeField] private Animator _animator;
         [SerializeField] private NavMeshAgent _navMeshAgent;
@@ -60,6 +63,7 @@ namespace Game.HotUpdate
         [Header("受击与死亡")]
         [SerializeField, Min(0.05f)] private float _hitDuration = 0.333f;
         [SerializeField] private bool _canInterruptAttackOnHit = true;
+        [SerializeField] private bool _immuneToHitStagger = false;
         [SerializeField, Min(0f)] private float _hitKnockbackSpeed = 2.2f;
         [SerializeField, Min(0f)] private float _hitKnockbackDecay = 12f;
         [SerializeField, Min(0f)] private float _deathDespawnDelay = 1.8f;
@@ -81,6 +85,9 @@ namespace Game.HotUpdate
         private float _maxHealth = 100f;
         private float _currentHealth = 100f;
         private float _currentAttackDamage = 15f;
+        private float _currentMoveSpeed;
+        private Vector3 _baseLocalScale = Vector3.one;
+        private bool _hasBaseLocalScale;
 
         /// <summary>当前僵尸状态标识。</summary>
         public ZombieStateId CurrentState =>
@@ -94,6 +101,36 @@ namespace Game.HotUpdate
 
         /// <summary>当前生命值。</summary>
         public float CurrentHealth => _currentHealth;
+
+        /// <summary>基础最大生命值（未乘难度倍率）。</summary>
+        public float BaseMaxHealth => _baseMaxHealth;
+
+        /// <summary>配置的近战攻击伤害（未乘难度倍率）。</summary>
+        public float AttackDamage => _attackDamage;
+
+        /// <summary>配置的移动速度。</summary>
+        public float ConfiguredMoveSpeed => _moveSpeed;
+
+        /// <summary>当前生效的移动速度（已含波次移速倍率）。</summary>
+        public float CurrentMoveSpeed => _currentMoveSpeed > 0f ? _currentMoveSpeed : _moveSpeed;
+
+        /// <summary>当前实例本次生成是否被标记为精英单位。</summary>
+        public bool IsEliteInstance { get; private set; }
+
+        /// <summary>当前实例本次生成是否被标记为 Boss 单位。</summary>
+        public bool IsBossInstance { get; private set; }
+
+        /// <summary>受击时是否允许打断攻击动作。</summary>
+        public bool CanInterruptAttackOnHit => _canInterruptAttackOnHit;
+
+        /// <summary>常规受击时是否全程免疫硬直与击退（常驻霸体，例如关底 Boss）。</summary>
+        public bool ImmuneToHitStagger => _immuneToHitStagger;
+
+        /// <summary>受击水平击退初速度。</summary>
+        public float HitKnockbackSpeed => _hitKnockbackSpeed;
+
+        /// <summary>归一化当前生命值（0~1）。</summary>
+        public float NormalizedHealth => _maxHealth > 0f ? Mathf.Clamp01(_currentHealth / _maxHealth) : 0f;
 
         /// <inheritdoc />
         public bool IsAlive => _isAlive;
@@ -125,7 +162,10 @@ namespace Game.HotUpdate
         /// <summary>受击表现事件（提供命中点、穿透方向、法线与是否致命）。</summary>
         public event ZombieHitEffectHandler OnHitEffect;
 
-        internal float MoveSpeed => _moveSpeed;
+        /// <summary>状态复位事件（对象池生成、独立初始化或复活完成后触发）。</summary>
+        public event ZombieResetHandler OnReset;
+
+        internal float MoveSpeed => CurrentMoveSpeed;
         internal float TurnSpeed => _turnSpeed;
         internal float DetectionRange => _detectionRange;
         internal float LoseTargetRange => _loseTargetRange;
@@ -186,10 +226,17 @@ namespace Game.HotUpdate
             EnsureComponentsAndMachine();
             _initializedFromPool = true;
 
-            float diff = Mathf.Max(0.1f, spawnContext.DifficultyMultiplier);
-            _maxHealth = Mathf.Max(1f, _scaleHealthWithDifficulty ? _baseMaxHealth * diff : _baseMaxHealth);
+            float hpMul = Mathf.Max(0.1f, spawnContext.HealthMultiplier > 0f ? spawnContext.HealthMultiplier : spawnContext.DifficultyMultiplier);
+            float diff = Mathf.Max(0.1f, spawnContext.DifficultyMultiplier > 0f ? spawnContext.DifficultyMultiplier : hpMul);
+            _maxHealth = Mathf.Max(1f, _scaleHealthWithDifficulty ? _baseMaxHealth * hpMul : _baseMaxHealth);
             _currentHealth = _maxHealth;
             _currentAttackDamage = Mathf.Max(0f, _scaleDamageWithDifficulty ? _attackDamage * diff : _attackDamage);
+            float speedMul = Mathf.Max(0.1f, spawnContext.SpeedMultiplier > 0f ? spawnContext.SpeedMultiplier : 1f);
+            _currentMoveSpeed = Mathf.Max(0.1f, _moveSpeed * speedMul);
+            float scaleMul = Mathf.Max(0.1f, spawnContext.ScaleMultiplier > 0f ? spawnContext.ScaleMultiplier : 1f);
+            transform.localScale = _baseLocalScale * scaleMul;
+            IsEliteInstance = spawnContext.IsElite;
+            IsBossInstance = spawnContext.IsBoss;
             _isAlive = true;
 
             _context.SetSpawnContext(spawnContext);
@@ -213,6 +260,7 @@ namespace Game.HotUpdate
 
             _stateMachine.Stop(notifyExit: false);
             _stateMachine.Start(ZombieStateId.Idle);
+            OnReset?.Invoke(this);
         }
 
         /// <inheritdoc />
@@ -240,6 +288,14 @@ namespace Game.HotUpdate
                 _animatorBridge.ResetLocomotionImmediate();
             }
 
+            if (_hasBaseLocalScale)
+            {
+                transform.localScale = _baseLocalScale;
+            }
+
+            _currentMoveSpeed = _moveSpeed;
+            IsEliteInstance = false;
+            IsBossInstance = false;
             _initializedFromPool = false;
         }
 
@@ -293,7 +349,7 @@ namespace Game.HotUpdate
                 _context.SetTarget(damageInfo.Instigator.transform);
             }
 
-            bool canEnterHit = CurrentState != ZombieStateId.Attack || _canInterruptAttackOnHit;
+            bool canEnterHit = !_immuneToHitStagger && (CurrentState != ZombieStateId.Attack || _canInterruptAttackOnHit);
             if (canEnterHit)
             {
                 _context.SetPendingKnockback(damageInfo.HitDirection, _hitKnockbackSpeed);
@@ -374,6 +430,14 @@ namespace Game.HotUpdate
             EnsureComponentsAndMachine();
             _maxHealth = Mathf.Max(1f, healthOverride ?? _maxHealth);
             _currentHealth = _maxHealth;
+            if (_hasBaseLocalScale)
+            {
+                transform.localScale = _baseLocalScale;
+            }
+
+            _currentMoveSpeed = _moveSpeed;
+            IsEliteInstance = false;
+            IsBossInstance = false;
             _isAlive = true;
 
             _context.ClearAllKnockback();
@@ -391,6 +455,8 @@ namespace Game.HotUpdate
             {
                 _stateMachine.Start(ZombieStateId.Idle);
             }
+
+            OnReset?.Invoke(this);
         }
 
         /// <summary>
@@ -410,7 +476,8 @@ namespace Game.HotUpdate
             float? baseMaxHealth = null,
             bool? persistAggroWhenSpawned = null,
             bool? deactivateOnDeathWithoutSpawner = null,
-            bool? canInterruptAttackOnHit = null)
+            bool? canInterruptAttackOnHit = null,
+            bool? immuneToHitStagger = null)
         {
             if (deathDespawnDelay.HasValue) _deathDespawnDelay = Mathf.Max(0f, deathDespawnDelay.Value);
             if (attackHitTime.HasValue) _attackHitTime = Mathf.Max(0f, attackHitTime.Value);
@@ -421,7 +488,11 @@ namespace Game.HotUpdate
             if (loseTargetRange.HasValue) _loseTargetRange = Mathf.Max(0f, loseTargetRange.Value);
             if (attackRange.HasValue) _attackRange = Mathf.Max(0.2f, attackRange.Value);
             if (attackHitRange.HasValue) _attackHitRange = Mathf.Max(0.2f, attackHitRange.Value);
-            if (moveSpeed.HasValue) _moveSpeed = Mathf.Max(0.1f, moveSpeed.Value);
+            if (moveSpeed.HasValue)
+            {
+                _moveSpeed = Mathf.Max(0.1f, moveSpeed.Value);
+                _currentMoveSpeed = _moveSpeed;
+            }
             if (baseMaxHealth.HasValue)
             {
                 _baseMaxHealth = Mathf.Max(1f, baseMaxHealth.Value);
@@ -435,6 +506,7 @@ namespace Game.HotUpdate
             if (persistAggroWhenSpawned.HasValue) _persistAggroWhenSpawned = persistAggroWhenSpawned.Value;
             if (deactivateOnDeathWithoutSpawner.HasValue) _deactivateOnDeathWithoutSpawner = deactivateOnDeathWithoutSpawner.Value;
             if (canInterruptAttackOnHit.HasValue) _canInterruptAttackOnHit = canInterruptAttackOnHit.Value;
+            if (immuneToHitStagger.HasValue) _immuneToHitStagger = immuneToHitStagger.Value;
         }
 
         internal void NotifyAttackHit(Transform target, float damage)
@@ -455,6 +527,17 @@ namespace Game.HotUpdate
             }
 
             _componentsInitialized = true;
+
+            if (!_hasBaseLocalScale)
+            {
+                _baseLocalScale = transform.localScale;
+                _hasBaseLocalScale = true;
+            }
+
+            if (_currentMoveSpeed <= 0f)
+            {
+                _currentMoveSpeed = _moveSpeed;
+            }
 
             if (_animator == null) _animator = GetComponent<Animator>();
             if (_navMeshAgent == null) _navMeshAgent = GetComponent<NavMeshAgent>();
@@ -494,6 +577,14 @@ namespace Game.HotUpdate
             _maxHealth = Mathf.Max(1f, _baseMaxHealth);
             _currentHealth = _maxHealth;
             _currentAttackDamage = Mathf.Max(0f, _attackDamage);
+            if (_hasBaseLocalScale)
+            {
+                transform.localScale = _baseLocalScale;
+            }
+
+            _currentMoveSpeed = _moveSpeed;
+            IsEliteInstance = false;
+            IsBossInstance = false;
             _isAlive = true;
 
             _context.ClearSpawnContext();
@@ -505,6 +596,7 @@ namespace Game.HotUpdate
             _animatorBridge.SnapToLocomotionImmediate();
 
             _stateMachine.Start(ZombieStateId.Idle);
+            OnReset?.Invoke(this);
         }
 
         private void EnterDeadState()

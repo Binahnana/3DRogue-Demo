@@ -43,8 +43,7 @@ namespace Game.HotUpdate
                     return;
                 }
 
-                float dist = GetHorizontalDistanceToTarget(ctx);
-                if (dist <= ctx.AttackRange)
+                if (ctx.CanAttackTargetFromCurrentPosition())
                 {
                     ctx.ChangeState(ctx.IsAttackCooldownReady ? ZombieStateId.Attack : ZombieStateId.Idle);
                 }

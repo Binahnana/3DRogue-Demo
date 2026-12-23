@@ -37,7 +37,7 @@ namespace Game.HotUpdate
                 return;
             }
 
-            if (dist <= ctx.AttackRange)
+            if (dist <= ctx.AttackRange && ctx.HasClearMeleeLineToTarget())
             {
                 ctx.StopMovement();
                 ctx.RotateTowardsTarget(dt);

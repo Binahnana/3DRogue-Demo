@@ -12,12 +12,16 @@ namespace Game.HotUpdate
         private const float AutoResolveInterval = 0.5f;
         private const float AlertSfxCooldown = 4.0f;
         private const float NavMeshSampleRadius = 2.0f;
+        private const float MeleeLineOfSightHeight = 0.55f;
+        private const float NavMeshRebindInterval = 0.5f;
 
         private readonly ZombieController _owner;
         private readonly Collider[] _hitColliders;
+        private readonly RaycastHit[] _losHitBuffer = new RaycastHit[16];
 
         private float _repathTimer;
         private float _autoResolveTimer;
+        private float _navMeshRebindTimer;
         private float _lastAlertSfxTime = -999f;
         private float _nextAttackTime;
         private float _pendingHitDuration;
@@ -154,6 +158,7 @@ namespace Game.HotUpdate
         {
             _hasSpawnContext = false;
             _spawnContext = default;
+            _navMeshRebindTimer = 0f;
         }
 
         /// <summary>设置追踪目标并解析其 PlayerController 与 IDamageable 引用。</summary>
@@ -324,10 +329,71 @@ namespace Game.HotUpdate
         }
 
         /// <summary>
+        /// 检测僵尸与目标之间是否存在未被实体障碍物阻挡的近战直线视线（忽略 Trigger、双方自身及其他僵尸）。
+        /// </summary>
+        public bool HasClearMeleeLineToTarget()
+        {
+            if (TargetTransform == null)
+            {
+                return false;
+            }
+
+            Vector3 origin = new Vector3(Transform.position.x, Transform.position.y + MeleeLineOfSightHeight, Transform.position.z);
+            Vector3 dest = new Vector3(TargetTransform.position.x, TargetTransform.position.y + MeleeLineOfSightHeight, TargetTransform.position.z);
+            Vector3 delta = dest - origin;
+            float dist = delta.magnitude;
+            if (dist < 0.05f)
+            {
+                return true;
+            }
+
+            int hitCount = Physics.RaycastNonAlloc(
+                origin,
+                delta / dist,
+                _losHitBuffer,
+                dist,
+                Physics.DefaultRaycastLayers,
+                QueryTriggerInteraction.Ignore);
+
+            for (int i = 0; i < hitCount; i++)
+            {
+                Collider col = _losHitBuffer[i].collider;
+                if (col == null || col.isTrigger)
+                {
+                    continue;
+                }
+
+                Transform colTransform = col.transform;
+                if (colTransform.IsChildOf(Transform) || colTransform.IsChildOf(TargetTransform))
+                {
+                    continue;
+                }
+
+                if (col.GetComponentInParent<ZombieController>() != null)
+                {
+                    continue;
+                }
+
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// 判断当前位置是否可直接攻击目标（目标存活、水平距离在 AttackRange 内且无实体障碍遮挡）。
+        /// </summary>
+        public bool CanAttackTargetFromCurrentPosition()
+        {
+            return HasLiveTarget && GetHorizontalDistanceToTarget() <= AttackRange && HasClearMeleeLineToTarget();
+        }
+
+        /// <summary>
         /// 尝试将 NavMeshAgent 对齐到最近有效 NavMesh 点；若场景无 NavMesh 则安全停用代理改走降级移动。
         /// </summary>
         public void EnsureAgentOnNavMeshOrFallback(Vector3 worldPos)
         {
+            _navMeshRebindTimer = 0f;
             if (NavMeshAgent == null)
             {
                 return;
@@ -359,6 +425,7 @@ namespace Game.HotUpdate
         /// <summary>禁用 NavMeshAgent（死亡或回池时调用，防止尸体阻挡寻路）。</summary>
         public void DisableNavMeshAgent()
         {
+            _navMeshRebindTimer = 0f;
             if (NavMeshAgent == null)
             {
                 return;
@@ -409,6 +476,21 @@ namespace Game.HotUpdate
             }
 
             float speed = Mathf.Max(0.01f, MoveSpeed);
+
+            if (NavMeshAgent != null && !CanUseNavMeshAgent)
+            {
+                _navMeshRebindTimer -= dt;
+                if (_navMeshRebindTimer <= 0f)
+                {
+                    EnsureAgentOnNavMeshOrFallback(Transform.position);
+                    _navMeshRebindTimer = NavMeshRebindInterval;
+                    if (CanUseNavMeshAgent)
+                    {
+                        NavMeshAgent.isStopped = false;
+                        _repathTimer = 0f;
+                    }
+                }
+            }
 
             if (CanUseNavMeshAgent)
             {
@@ -544,6 +626,11 @@ namespace Game.HotUpdate
                         return false;
                     }
                 }
+            }
+
+            if (!HasClearMeleeLineToTarget())
+            {
+                return false;
             }
 
             Vector3 hitDir = dist > 0.001f ? toTarget / dist : Transform.forward;
