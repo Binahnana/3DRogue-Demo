@@ -37,18 +37,20 @@ namespace Game.HotUpdate
         /// <summary>当前准星逻辑尺寸（Canvas 参考分辨率像素）。</summary>
         public Vector2 CrosshairSize => _crosshairSize;
 
+        private bool _pendingBringToFront;
+
         private void Awake()
         {
             ResolveReferences();
             ApplyVisualSettings();
-            transform.SetAsLastSibling();
+            _pendingBringToFront = true;
         }
 
         private void OnEnable()
         {
             ResolveReferences();
             ApplyVisualSettings();
-            transform.SetAsLastSibling();
+            _pendingBringToFront = true;
 
             if (Application.isPlaying)
             {
@@ -101,6 +103,12 @@ namespace Game.HotUpdate
 
         private void LateUpdate()
         {
+            if (_pendingBringToFront)
+            {
+                _pendingBringToFront = false;
+                transform.SetAsLastSibling();
+            }
+
             if (_hideSystemCursor && Application.isFocused)
             {
                 if (Cursor.visible || !_isSystemCursorAppliedHidden)

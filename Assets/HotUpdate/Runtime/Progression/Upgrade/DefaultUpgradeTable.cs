@@ -3,11 +3,11 @@ using System.Collections.Generic;
 namespace Game.HotUpdate
 {
     /// <summary>
-    /// 默认 P0/P1 肉鸽升级词条静态配置表（与 DefaultWaveTable 风格保持一致）。
+    /// 默认肉鸽升级词条静态配置表（含基础、DoT 元素、风险收益与 8 套双前置传说觉醒）。
     /// </summary>
     public static class DefaultUpgradeTable
     {
-        private static readonly List<UpgradeDefinition> s_definitions = new List<UpgradeDefinition>(10)
+        private static readonly List<UpgradeDefinition> s_definitions = new List<UpgradeDefinition>(32)
         {
             new UpgradeDefinition(
                 id: UpgradeId.ExpandedMagazine,
@@ -163,6 +163,129 @@ namespace Game.HotUpdate
                 requiredUpgradeId: 0,
                 magnitudePerStack: 1f),
 
+            // ── 元素 DoT 与进阶加成词条 ──
+            new UpgradeDefinition(
+                id: UpgradeId.IncendiaryRounds,
+                title: "燃烧弹头",
+                description: "命中附加<color=#FB923C>灼烧</color>：每秒造成 <color=#4ADE80>12</color> 点火焰伤害（持续 3s，最多 5 层）。",
+                category: UpgradeCategory.Special,
+                rarity: UpgradeRarity.Rare,
+                maxStacks: 3,
+                baseWeight: 68,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 12f),
+
+            new UpgradeDefinition(
+                id: UpgradeId.VenomRounds,
+                title: "剧毒弹头",
+                description: "命中附加<color=#4ADE80>中毒</color>：每秒造成 <color=#4ADE80>9</color> 点剧毒伤害（持续 4s，最多 8 层）。",
+                category: UpgradeCategory.Special,
+                rarity: UpgradeRarity.Rare,
+                maxStacks: 3,
+                baseWeight: 68,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 9f),
+
+            new UpgradeDefinition(
+                id: UpgradeId.Executioner,
+                title: "处决指令",
+                description: "对生命值低于 <color=#4ADE80>35%</color> 的敌人造成的伤害 <color=#4ADE80>+35%</color>。",
+                category: UpgradeCategory.Weapon,
+                rarity: UpgradeRarity.Rare,
+                maxStacks: 3,
+                baseWeight: 58,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 0.35f),
+
+            new UpgradeDefinition(
+                id: UpgradeId.ExtendedRange,
+                title: "高压膛线",
+                description: "子弹飞行速度与最大射程 <color=#4ADE80>+20%</color>。",
+                category: UpgradeCategory.Weapon,
+                rarity: UpgradeRarity.Common,
+                maxStacks: 3,
+                baseWeight: 72,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 0.20f),
+
+            new UpgradeDefinition(
+                id: UpgradeId.ReactiveArmor,
+                title: "反应装甲",
+                description: "常驻降低受到的所有伤害 <color=#4ADE80>10%</color>（最多叠加 30%）。",
+                category: UpgradeCategory.Survival,
+                rarity: UpgradeRarity.Common,
+                maxStacks: 3,
+                baseWeight: 75,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 0.10f),
+
+            new UpgradeDefinition(
+                id: UpgradeId.QuickSteps,
+                title: "肾上腺素",
+                description: "击杀敌人后移动速度 <color=#4ADE80>+15%</color>，持续 2.0s。",
+                category: UpgradeCategory.Utility,
+                rarity: UpgradeRarity.Rare,
+                maxStacks: 3,
+                baseWeight: 58,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 0.15f),
+
+            // ── 风险收益词条（有增有减）──
+            new UpgradeDefinition(
+                id: UpgradeId.GlassCannon,
+                title: "玻璃大炮",
+                description: "子弹伤害 <color=#4ADE80>+40%</color>，但最大生命值 <color=#F87171>-15%</color>。",
+                category: UpgradeCategory.Weapon,
+                rarity: UpgradeRarity.Epic,
+                maxStacks: 2,
+                baseWeight: 42,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 0.40f),
+
+            new UpgradeDefinition(
+                id: UpgradeId.HeavyBarrel,
+                title: "重型枪管",
+                description: "子弹伤害 <color=#4ADE80>+35%</color>、穿透 <color=#4ADE80>+1</color>，但射击冷却 <color=#F87171>+15%</color>。",
+                category: UpgradeCategory.Weapon,
+                rarity: UpgradeRarity.Rare,
+                maxStacks: 2,
+                baseWeight: 50,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 0.35f),
+
+            new UpgradeDefinition(
+                id: UpgradeId.RecklessLoader,
+                title: "亡命装填",
+                description: "换弹时间缩短 <color=#4ADE80>30%</color>，但换弹期间受伤 <color=#F87171>+25%</color>。",
+                category: UpgradeCategory.Utility,
+                rarity: UpgradeRarity.Rare,
+                maxStacks: 2,
+                baseWeight: 48,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 0.30f),
+
+            new UpgradeDefinition(
+                id: UpgradeId.BloodPact,
+                title: "血之契约",
+                description: "伤害 <color=#4ADE80>+55%</color>、射速 <color=#4ADE80>+50%</color>，但每次开火消耗 <color=#F87171>6%</color> 当前生命（低于 10% 停止扣血）。",
+                category: UpgradeCategory.Special,
+                rarity: UpgradeRarity.Epic,
+                maxStacks: 1,
+                baseWeight: 38,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 0.55f),
+
+            new UpgradeDefinition(
+                id: UpgradeId.HollowPointRounds,
+                title: "空尖弹头",
+                description: "命中附加<color=#38BDF8>减速</color>：降低目标 <color=#4ADE80>25%</color> 移速（最多叠加至 60%，持续 2.5s）。",
+                category: UpgradeCategory.Special,
+                rarity: UpgradeRarity.Rare,
+                maxStacks: 3,
+                baseWeight: 68,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 0.25f),
+
             // ── 传说觉醒 / 双词条质变 ──
             new UpgradeDefinition(
                 id: UpgradeId.BulletStorm,
@@ -218,7 +341,77 @@ namespace Game.HotUpdate
                 magnitudePerStack: 0.50f,
                 requiredMinStack: 2,
                 requiredUpgradeId2: UpgradeId.ExpandedMagazine,
-                requiredMinStack2: 2)
+                requiredMinStack2: 2),
+
+            new UpgradeDefinition(
+                id: UpgradeId.ThermalDetonation,
+                title: "烈焰剧爆",
+                description: "<color=#FFD166>【觉醒：燃烧弹头 + 高爆弹药】</color>\n击杀灼烧中的敌人时触发 <color=#4ADE80>4.0m</color> 火焰爆炸，造成 <color=#4ADE80>45</color> 点范围伤害并引燃周围敌人。",
+                category: UpgradeCategory.Special,
+                rarity: UpgradeRarity.Legendary,
+                maxStacks: 1,
+                baseWeight: 220,
+                requiredUpgradeId: UpgradeId.IncendiaryRounds,
+                magnitudePerStack: 45f,
+                requiredMinStack: 1,
+                requiredUpgradeId2: UpgradeId.HighExplosiveAmmo,
+                requiredMinStack2: 2),
+
+            new UpgradeDefinition(
+                id: UpgradeId.ToxicPlague,
+                title: "瘟疫蔓延",
+                description: "<color=#FFD166>【觉醒：剧毒弹头 + 穿透弹头】</color>\n中毒敌人死亡时向周围 <color=#4ADE80>4.5m</color> 传染剧毒，且对中毒目标子弹伤害 <color=#4ADE80>+25%</color>。",
+                category: UpgradeCategory.Special,
+                rarity: UpgradeRarity.Legendary,
+                maxStacks: 1,
+                baseWeight: 220,
+                requiredUpgradeId: UpgradeId.VenomRounds,
+                magnitudePerStack: 0.25f,
+                requiredMinStack: 1,
+                requiredUpgradeId2: UpgradeId.PiercingRounds,
+                requiredMinStack2: 1),
+
+            new UpgradeDefinition(
+                id: UpgradeId.ElementalFusion,
+                title: "炼狱毒火",
+                description: "<color=#FFD166>【觉醒：燃烧弹头 + 剧毒弹头】</color>\n同时灼烧与中毒的目标 DoT 伤害 <color=#4ADE80>翻倍</color>，且受击时额外触发 <color=#4ADE80>18</color> 点毒火爆燃伤害。",
+                category: UpgradeCategory.Special,
+                rarity: UpgradeRarity.Legendary,
+                maxStacks: 1,
+                baseWeight: 240,
+                requiredUpgradeId: UpgradeId.IncendiaryRounds,
+                magnitudePerStack: 18f,
+                requiredMinStack: 1,
+                requiredUpgradeId2: UpgradeId.VenomRounds,
+                requiredMinStack2: 1),
+
+            new UpgradeDefinition(
+                id: UpgradeId.BerserkerFury,
+                title: "狂战沸血",
+                description: "<color=#FFD166>【觉醒：玻璃大炮 + 血之契约】</color>\n生命值越低伤害越高（最高 <color=#4ADE80>+60%</color>），且每次击杀回复 <color=#4ADE80>6</color> 点生命。",
+                category: UpgradeCategory.Weapon,
+                rarity: UpgradeRarity.Legendary,
+                maxStacks: 1,
+                baseWeight: 240,
+                requiredUpgradeId: UpgradeId.GlassCannon,
+                magnitudePerStack: 0.60f,
+                requiredMinStack: 1,
+                requiredUpgradeId2: UpgradeId.BloodPact,
+                requiredMinStack2: 1),
+
+            new UpgradeDefinition(
+                id: UpgradeId.BoneShatter,
+                title: "碎骨处决",
+                description: "<color=#FFD166>【觉醒：空尖弹头 + 处决指令】</color>\n对减速目标伤害 <color=#4ADE80>+30%</color>，处决阈值提升至 <color=#4ADE80>50%</color>；击杀减速敌人会向 <color=#4ADE80>3.5m</color> 扩散减速。",
+                category: UpgradeCategory.Special,
+                rarity: UpgradeRarity.Legendary,
+                maxStacks: 1,
+                baseWeight: 230,
+                requiredUpgradeId: UpgradeId.HollowPointRounds,
+                magnitudePerStack: 0.30f,
+                requiredMinStack: 1,
+                requiredUpgradeId2: UpgradeId.Executioner,
+                requiredMinStack2: 1)
         };
 
         /// <summary>获取只读默认词条列表。</summary>

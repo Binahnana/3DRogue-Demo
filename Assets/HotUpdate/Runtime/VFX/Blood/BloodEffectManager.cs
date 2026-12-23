@@ -630,21 +630,7 @@ namespace Game.HotUpdate
 
         private void PlayClipAtPosition(AudioClip clip, Vector3 worldPos, float volume, float pitch)
         {
-            if (clip == null || _audioSources == null || _audioSources.Length == 0)
-            {
-                return;
-            }
-
-            AudioSource src = _audioSources[_nextAudioIndex];
-            _nextAudioIndex = (_nextAudioIndex + 1) % _audioSources.Length;
-            if (src == null)
-            {
-                return;
-            }
-
-            src.transform.position = worldPos;
-            src.pitch = pitch;
-            src.PlayOneShot(clip, volume);
+            // 已按需求关闭受击与血腥音效（保留序列化引用以便后续替换素材）。
         }
     }
 }

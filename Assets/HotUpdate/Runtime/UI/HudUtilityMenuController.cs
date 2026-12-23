@@ -451,7 +451,7 @@ namespace Game.HotUpdate
                 _inputHandler.InputEnabled = _previousInputEnabled;
             }
 
-            if (_crosshairCursor != null)
+            if (_crosshairCursor != null && _crosshairCursor.gameObject.activeInHierarchy)
             {
                 _crosshairCursor.enabled = _previousCrosshairEnabled;
             }

@@ -575,9 +575,14 @@ namespace Game.HotUpdate
             tracker.transform.SetPositionAndRotation(spawnPos, spawnRot);
             tracker.gameObject.SetActive(true);
 
-            int expReward = experienceRewardOverride.HasValue
+            int baseExpReward = experienceRewardOverride.HasValue
                 ? Mathf.Max(0, experienceRewardOverride.Value)
                 : entry.ExperienceReward;
+            // 后期敌人血量提升时，按平方根曲线同步放大击杀经验收益，保证成长节奏跟得上血量膨胀。
+            float expHpScale = hpMultiplier > 1f ? Mathf.Sqrt(hpMultiplier) : 1f;
+            int expReward = baseExpReward > 0
+                ? Mathf.Max(baseExpReward, Mathf.RoundToInt(baseExpReward * expHpScale))
+                : 0;
             float effectiveElapsed = elapsedSurvivalTimeOverride >= 0f
                 ? elapsedSurvivalTimeOverride
                 : ElapsedSurvivalTime;

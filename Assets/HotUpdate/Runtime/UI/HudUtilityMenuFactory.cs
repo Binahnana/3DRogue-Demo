@@ -149,17 +149,48 @@ namespace Game.HotUpdate
             }
 
             rows = new HudUtilityMenuController.SynergyRowView[evolutions.Count];
-            float startY = -46f;
-            float cardHeight = 108f;
+            float cardHeight = 104f;
             float spacing = 12f;
+            float totalContentHeight = evolutions.Count > 0
+                ? evolutions.Count * cardHeight + (evolutions.Count - 1) * spacing + 8f
+                : 0f;
+
+            // 滚动视口（容纳 8 套以上传说觉醒合成卡片）
+            GameObject viewportGo = new GameObject("SynergyScrollViewport", typeof(RectTransform), typeof(Image), typeof(RectMask2D), typeof(ScrollRect));
+            viewportGo.transform.SetParent(root.transform, false);
+            RectTransform viewportRt = viewportGo.GetComponent<RectTransform>();
+            viewportRt.anchorMin = Vector2.zero;
+            viewportRt.anchorMax = Vector2.one;
+            viewportRt.offsetMin = new Vector2(0f, 0f);
+            viewportRt.offsetMax = new Vector2(0f, -44f);
+            Image viewportBg = viewportGo.GetComponent<Image>();
+            viewportBg.color = new Color(0f, 0f, 0f, 0.001f);
+            viewportBg.raycastTarget = true;
+
+            GameObject contentGo = new GameObject("SynergyScrollContent", typeof(RectTransform));
+            contentGo.transform.SetParent(viewportGo.transform, false);
+            RectTransform contentRt = contentGo.GetComponent<RectTransform>();
+            contentRt.anchorMin = new Vector2(0f, 1f);
+            contentRt.anchorMax = new Vector2(1f, 1f);
+            contentRt.pivot = new Vector2(0.5f, 1f);
+            contentRt.anchoredPosition = Vector2.zero;
+            contentRt.sizeDelta = new Vector2(0f, totalContentHeight);
+
+            ScrollRect scrollRect = viewportGo.GetComponent<ScrollRect>();
+            scrollRect.viewport = viewportRt;
+            scrollRect.content = contentRt;
+            scrollRect.horizontal = false;
+            scrollRect.vertical = true;
+            scrollRect.movementType = ScrollRect.MovementType.Clamped;
+            scrollRect.scrollSensitivity = 36f;
 
             for (int i = 0; i < evolutions.Count; i++)
             {
                 UpgradeDefinition def = evolutions[i];
-                float y = startY - i * (cardHeight + spacing);
+                float y = -i * (cardHeight + spacing);
 
                 GameObject cardGo = new GameObject($"SynergyRow_{def.Id}", typeof(RectTransform), typeof(Image));
-                cardGo.transform.SetParent(root.transform, false);
+                cardGo.transform.SetParent(contentGo.transform, false);
                 SetAnchoredRect(cardGo.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(0f, cardHeight));
 
                 Image bg = cardGo.GetComponent<Image>();
@@ -181,7 +212,7 @@ namespace Game.HotUpdate
 
                 TMP_Text desc = CreateText("Desc", cardGo.transform, font, def.Description.Replace("\n", "  "), 19f, FontStyles.Normal, SciFiMenuStyle.BodyColor, TextAlignmentOptions.MidlineLeft);
                 desc.textWrappingMode = TextWrappingModes.Normal;
-                SetAnchoredRect(desc.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(4f, 10f), new Vector2(-48f, 50f));
+                SetAnchoredRect(desc.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(4f, 10f), new Vector2(-48f, 48f));
 
                 rows[i] = new HudUtilityMenuController.SynergyRowView
                 {

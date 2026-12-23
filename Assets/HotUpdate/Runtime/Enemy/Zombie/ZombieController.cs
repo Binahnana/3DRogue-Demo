@@ -86,6 +86,7 @@ namespace Game.HotUpdate
         private float _currentHealth = 100f;
         private float _currentAttackDamage = 15f;
         private float _currentMoveSpeed;
+        private float _externalSpeedMultiplier = 1f;
         private Vector3 _baseLocalScale = Vector3.one;
         private bool _hasBaseLocalScale;
 
@@ -111,8 +112,18 @@ namespace Game.HotUpdate
         /// <summary>配置的移动速度。</summary>
         public float ConfiguredMoveSpeed => _moveSpeed;
 
-        /// <summary>当前生效的移动速度（已含波次移速倍率）。</summary>
-        public float CurrentMoveSpeed => _currentMoveSpeed > 0f ? _currentMoveSpeed : _moveSpeed;
+        /// <summary>当前生效的移动速度（已含波次移速倍率与外部减速/加速倍率）。</summary>
+        public float CurrentMoveSpeed => (_currentMoveSpeed > 0f ? _currentMoveSpeed : _moveSpeed) * _externalSpeedMultiplier;
+
+        /// <summary>设置外部移速倍率（供减速/冰冻等异常状态调用，不覆盖波次基础移速）。</summary>
+        public void SetExternalSpeedMultiplier(float multiplier)
+        {
+            _externalSpeedMultiplier = Mathf.Clamp(multiplier, 0.2f, 2.5f);
+            if (_navMeshAgent != null && _navMeshAgent.isActiveAndEnabled)
+            {
+                _navMeshAgent.speed = CurrentMoveSpeed;
+            }
+        }
 
         /// <summary>当前实例本次生成是否被标记为精英单位。</summary>
         public bool IsEliteInstance { get; private set; }
@@ -232,6 +243,7 @@ namespace Game.HotUpdate
             _currentHealth = _maxHealth;
             _currentAttackDamage = Mathf.Max(0f, _scaleDamageWithDifficulty ? _attackDamage * diff : _attackDamage);
             float speedMul = Mathf.Max(0.1f, spawnContext.SpeedMultiplier > 0f ? spawnContext.SpeedMultiplier : 1f);
+            _externalSpeedMultiplier = 1f;
             _currentMoveSpeed = Mathf.Max(0.1f, _moveSpeed * speedMul);
             float scaleMul = Mathf.Max(0.1f, spawnContext.ScaleMultiplier > 0f ? spawnContext.ScaleMultiplier : 1f);
             transform.localScale = _baseLocalScale * scaleMul;

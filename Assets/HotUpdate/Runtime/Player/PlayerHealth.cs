@@ -39,12 +39,51 @@ namespace Game.HotUpdate
         private float _currentHealth;
         private float _lastDamageTime = -999f;
         private float _damageReductionRatio;
+        private float _baseDamageReductionRatio;
+        private float _incomingDamageMultiplier = 1f;
         private float _tempInvulnerableUntilTime = -999f;
 
-        /// <summary>设置当前伤害减免比例（0~0.8，供铁壁反击等觉醒词条调用）。</summary>
+        /// <summary>设置当前临时伤害减免比例（0~0.8，供铁壁反击等觉醒词条调用）。</summary>
         public void SetDamageReduction(float ratio)
         {
             _damageReductionRatio = Mathf.Clamp(ratio, 0f, 0.8f);
+        }
+
+        /// <summary>设置常驻基础减伤比例（0~0.6，供反应装甲等词条调用）。</summary>
+        public void SetBaseDamageReduction(float ratio)
+        {
+            _baseDamageReductionRatio = Mathf.Clamp(ratio, 0f, 0.6f);
+        }
+
+        /// <summary>设置受击易伤/乘区倍率（如亡命装填换弹期间 +25% 受伤）。</summary>
+        public void SetIncomingDamageMultiplier(float multiplier)
+        {
+            _incomingDamageMultiplier = Mathf.Clamp(multiplier, 0.2f, 3f);
+        }
+
+        /// <summary>消耗生命值（不触发无敌帧、受击动画与致死，供血之契约调用）。</summary>
+        public float ConsumeHealthNonLethal(float amount, float minKeepRatio = 0.2f)
+        {
+            EnsureInitialized();
+            if (!_isAlive || amount <= 0f)
+            {
+                return 0f;
+            }
+
+            float minFloor = Mathf.Max(1f, _maxHealth * Mathf.Clamp01(minKeepRatio));
+            if (_currentHealth <= minFloor)
+            {
+                return 0f;
+            }
+
+            float previous = _currentHealth;
+            _currentHealth = Mathf.Max(minFloor, _currentHealth - amount);
+            float actualDelta = _currentHealth - previous;
+            if (actualDelta < -0.0001f)
+            {
+                OnHealthChanged?.Invoke(_currentHealth, _maxHealth, actualDelta);
+            }
+            return -actualDelta;
         }
 
         /// <summary>赋予一段临时无敌时间（供战术滑步等觉醒词条调用）。</summary>
@@ -143,9 +182,19 @@ namespace Game.HotUpdate
                 return false;
             }
 
+            if (_baseDamageReductionRatio > 0.0001f)
+            {
+                amount *= (1f - _baseDamageReductionRatio);
+            }
+
             if (_damageReductionRatio > 0.0001f)
             {
                 amount *= (1f - _damageReductionRatio);
+            }
+
+            if (Mathf.Abs(_incomingDamageMultiplier - 1f) > 0.0001f)
+            {
+                amount *= _incomingDamageMultiplier;
             }
 
             _lastDamageTime = Time.time;

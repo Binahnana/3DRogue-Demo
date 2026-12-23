@@ -718,22 +718,7 @@ namespace Game.HotUpdate
         /// <summary>从音频数组中随机抽取一条通过 AudioSource 播放（无组件或数组为空时安全跳过）。</summary>
         public bool PlayRandomClip(AudioClip[] clips, float volume = 1f)
         {
-            if (AudioSource == null || !AudioSource.isActiveAndEnabled || clips == null || clips.Length == 0)
-            {
-                return false;
-            }
-
-            int startIdx = Random.Range(0, clips.Length);
-            for (int i = 0; i < clips.Length; i++)
-            {
-                AudioClip clip = clips[(startIdx + i) % clips.Length];
-                if (clip != null)
-                {
-                    AudioSource.PlayOneShot(clip, volume);
-                    return true;
-                }
-            }
-
+            // 已按需求关闭丧尸音效（保留序列化引用以便后续替换素材）。
             return false;
         }
     }

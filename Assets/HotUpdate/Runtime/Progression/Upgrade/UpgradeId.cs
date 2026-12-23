@@ -47,6 +47,41 @@ namespace Game.HotUpdate
         /// <summary>击杀续弹：每次击杀立即为弹匣补回 +1 发子弹。</summary>
         public const int KillRefillAmmo = 14;
 
+        // ── 元素 DoT 与进阶加成词条 ──
+        /// <summary>燃烧弹头：命中附加灼烧（每秒 12 火焰伤害，持续 3s）。</summary>
+        public const int IncendiaryRounds = 15;
+
+        /// <summary>剧毒弹头：命中附加中毒（每秒 9 剧毒伤害，持续 4s，可叠 8 层）。</summary>
+        public const int VenomRounds = 16;
+
+        /// <summary>处决指令：对生命值低于 35% 的敌人伤害 +35%。</summary>
+        public const int Executioner = 17;
+
+        /// <summary>高压膛线：子弹飞行速度与射程 +20%。</summary>
+        public const int ExtendedRange = 18;
+
+        /// <summary>反应装甲：常驻受击减伤 +10%。</summary>
+        public const int ReactiveArmor = 19;
+
+        /// <summary>肾上腺素：击杀敌人后移速 +15%（持续 2.0s）。</summary>
+        public const int QuickSteps = 20;
+
+        // ── 风险收益词条（有增有减）──
+        /// <summary>玻璃大炮：伤害 +40%，最大生命值 -15%。</summary>
+        public const int GlassCannon = 21;
+
+        /// <summary>重型枪管：伤害 +35%、穿透 +1，射击冷却 +15%。</summary>
+        public const int HeavyBarrel = 22;
+
+        /// <summary>亡命装填：换弹速度加快 30%，换弹期间易伤 +25%。</summary>
+        public const int RecklessLoader = 23;
+
+        /// <summary>血之契约：开火消耗 6% 当前生命（低于 10% 停扣），伤害 +55%、射速 +50%。</summary>
+        public const int BloodPact = 24;
+
+        /// <summary>空尖弹头：命中附加减速效果（移速降低 25%，叠加最高 60%，持续 2.5s）。</summary>
+        public const int HollowPointRounds = 25;
+
         // ── 双词条觉醒/质变词条 ──
         /// <summary>弹幕风暴（扇形散射 + 击杀续弹）。</summary>
         public const int BulletStorm = 101;
@@ -59,6 +94,21 @@ namespace Game.HotUpdate
 
         /// <summary>血沸过载（嗜血回收 + 扩容弹匣）。</summary>
         public const int BloodOverdrive = 104;
+
+        /// <summary>烈焰剧爆（燃烧弹头 + 高爆弹药）。</summary>
+        public const int ThermalDetonation = 105;
+
+        /// <summary>瘟疫蔓延（剧毒弹头 + 穿透弹头）。</summary>
+        public const int ToxicPlague = 106;
+
+        /// <summary>炼狱毒火（燃烧弹头 + 剧毒弹头）。</summary>
+        public const int ElementalFusion = 107;
+
+        /// <summary>狂战沸血（玻璃大炮 + 血之契约）。</summary>
+        public const int BerserkerFury = 108;
+
+        /// <summary>碎骨处决（空尖弹头 + 处决指令）。</summary>
+        public const int BoneShatter = 109;
     }
 
     /// <summary>

@@ -55,6 +55,9 @@ namespace Game.HotUpdate
         private float _eliteDamageMultiplier = 1f;
         private float _bonusDamageMultiplier = 1f;
         private float _bonusFireRateMultiplier = 1f;
+        private float _projectileSpeedMultiplier = 1f;
+        private float _projectileRangeMultiplier = 1f;
+        private PlayerUpgradeState _upgradeState;
 
         private Action<BulletProjectile> _releaseBulletAction;
         private Action<RaycastHit, float> _bulletHitAction;
@@ -186,6 +189,19 @@ namespace Game.HotUpdate
         public void SetBonusFireRateMultiplier(float multiplier)
         {
             _bonusFireRateMultiplier = Mathf.Max(0.1f, multiplier);
+        }
+
+        /// <summary>动态设置弹速与射程倍率（供高压膛线等词条调用）。</summary>
+        public void SetProjectileBallistics(float speedMultiplier, float rangeMultiplier)
+        {
+            _projectileSpeedMultiplier = Mathf.Clamp(speedMultiplier, 0.25f, 4f);
+            _projectileRangeMultiplier = Mathf.Clamp(rangeMultiplier, 0.25f, 4f);
+        }
+
+        /// <summary>绑定玩家升级状态组件以驱动命中 DoT 与条件增伤。</summary>
+        public void SetUpgradeState(PlayerUpgradeState upgradeState)
+        {
+            _upgradeState = upgradeState;
         }
 
         /// <summary>
@@ -432,8 +448,8 @@ namespace Game.HotUpdate
             bullet.Launch(
                 origin,
                 direction,
-                _bulletSpeed,
-                _maxRange,
+                _bulletSpeed * _projectileSpeedMultiplier,
+                _maxRange * _projectileRangeMultiplier,
                 _damage * _bonusDamageMultiplier,
                 _hitLayerMask,
                 _releaseBulletAction,
@@ -492,6 +508,11 @@ namespace Game.HotUpdate
                         {
                             finalDamage *= _eliteDamageMultiplier;
                         }
+                    }
+
+                    if (_upgradeState != null)
+                    {
+                        _upgradeState.ApplyBulletHitEffects(damageable, hit.collider.gameObject, hit.point, ref finalDamage);
                     }
 
                     hitDirection = hitDirection.sqrMagnitude > 0.0001f ? hitDirection.normalized : transform.forward;
@@ -596,10 +617,7 @@ namespace Game.HotUpdate
 
         private void PlayClip(AudioClip clip)
         {
-            if (_audioSource != null && clip != null)
-            {
-                _audioSource.PlayOneShot(clip);
-            }
+            // 已按需求关闭枪械音效（保留序列化引用以便后续替换素材）。
         }
     }
 }
