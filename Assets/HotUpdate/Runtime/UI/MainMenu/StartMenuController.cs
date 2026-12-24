@@ -21,6 +21,9 @@ namespace Game.HotUpdate
         public const int ItemQuit = 3;
 
         private const string MasterVolumePrefsKey = "GameSettings.MasterVolume";
+        private const string ResolutionWidthPrefsKey = "GameSettings.ResolutionWidth";
+        private const string ResolutionHeightPrefsKey = "GameSettings.ResolutionHeight";
+        private const string FullscreenPrefsKey = "GameSettings.Fullscreen";
         private const int EmberCount = 24;
         private const float BaseBgScale = 1.045f;
         private const float ParallaxMaxX = 14f;
@@ -84,8 +87,15 @@ namespace Game.HotUpdate
         private GameObject _settingsModalRoot;
         private Slider _settingsVolumeSlider;
         private TMP_Text _settingsVolumeValueText;
+        private Slider _settingsSfxVolumeSlider;
+        private TMP_Text _settingsSfxVolumeValueText;
         private Image _fullscreenBtnBg;
         private Image _windowedBtnBg;
+        private TMP_Text _resolutionValueText;
+        private Button _applyResolutionBtn;
+        private Image _applyResolutionBtnBg;
+        private readonly List<Vector2Int> _availableResolutions = new List<Vector2Int>();
+        private int _selectedResolutionIndex;
 
         private static readonly Color GoldEmberColor = new Color(1.00f, 0.72f, 0.30f, 1f);
         private static readonly Color CyanDustColor = new Color(0.55f, 0.88f, 0.96f, 1f);
@@ -120,6 +130,8 @@ namespace Game.HotUpdate
 
             float savedVolume = PlayerPrefs.GetFloat(MasterVolumePrefsKey, 1f);
             AudioListener.volume = Mathf.Clamp01(savedVolume);
+            BuildAvailableResolutions();
+            ApplySavedDisplaySettings();
 
             ApplyProceduralVisualAssets();
             InitializeMenuItems();
@@ -779,7 +791,7 @@ namespace Game.HotUpdate
                 return;
             }
 
-            _sfxSource.PlayOneShot(clip, volumeScale);
+            _sfxSource.PlayOneShot(clip, volumeScale * GameAudioSettings.SfxVolume);
         }
 
         #region 懒创建子弹窗（觉醒图鉴 / 游戏设置）
@@ -972,7 +984,7 @@ namespace Game.HotUpdate
             GameObject modalGo = new GameObject("SettingsPanel", typeof(RectTransform), typeof(Image));
             modalGo.transform.SetParent(_settingsModalRoot.transform, false);
             RectTransform modalRt = modalGo.GetComponent<RectTransform>();
-            SetAnchoredRect(modalRt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(960f, 600f));
+            SetAnchoredRect(modalRt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(960f, 720f));
             Image modalBg = modalGo.GetComponent<Image>();
             SciFiMenuStyle.ApplyPanelStyle(modalBg);
             modalBg.raycastTarget = true;
@@ -997,10 +1009,25 @@ namespace Game.HotUpdate
             _settingsVolumeValueText = CreateText("VolumeValue", volRow.transform, font, "100%", 22f, FontStyles.Bold, SciFiMenuStyle.TitleColor, TextAlignmentOptions.MidlineRight);
             SetAnchoredRect(_settingsVolumeValueText.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(96f, 40f));
 
+            // 音效音量行
+            GameObject sfxVolRow = new GameObject("SfxVolumeRow", typeof(RectTransform));
+            sfxVolRow.transform.SetParent(modalGo.transform, false);
+            SetAnchoredRect(sfxVolRow.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -166f), new Vector2(-96f, 48f));
+
+            TMP_Text sfxVolLabel = CreateText("SfxVolumeLabel", sfxVolRow.transform, font, "音效音量", 24f, FontStyles.Normal, SciFiMenuStyle.LabelColor, TextAlignmentOptions.MidlineLeft);
+            SetAnchoredRect(sfxVolLabel.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(180f, 40f));
+
+            _settingsSfxVolumeSlider = CreateSciFiSlider("SfxVolumeSlider", sfxVolRow.transform);
+            SetAnchoredRect(_settingsSfxVolumeSlider.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(46f, 0f), new Vector2(-316f, 20f));
+            _settingsSfxVolumeSlider.onValueChanged.AddListener(HandleSfxVolumeChanged);
+
+            _settingsSfxVolumeValueText = CreateText("SfxVolumeValue", sfxVolRow.transform, font, "100%", 22f, FontStyles.Bold, SciFiMenuStyle.TitleColor, TextAlignmentOptions.MidlineRight);
+            SetAnchoredRect(_settingsSfxVolumeValueText.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(96f, 40f));
+
             // 显示模式行
             GameObject displayRow = new GameObject("DisplayModeRow", typeof(RectTransform));
             displayRow.transform.SetParent(modalGo.transform, false);
-            SetAnchoredRect(displayRow.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -180f), new Vector2(-96f, 52f));
+            SetAnchoredRect(displayRow.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -230f), new Vector2(-96f, 48f));
 
             TMP_Text displayLabel = CreateText("DisplayLabel", displayRow.transform, font, "显示模式", 24f, FontStyles.Normal, SciFiMenuStyle.LabelColor, TextAlignmentOptions.MidlineLeft);
             SetAnchoredRect(displayLabel.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(180f, 40f));
@@ -1013,10 +1040,42 @@ namespace Game.HotUpdate
             SetAnchoredRect(windowedBtn.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(384f, 0f), new Vector2(176f, 46f));
             windowedBtn.onClick.AddListener(() => SetFullscreenMode(false));
 
+            // 分辨率行
+            GameObject resRow = new GameObject("ResolutionRow", typeof(RectTransform));
+            resRow.transform.SetParent(modalGo.transform, false);
+            SetAnchoredRect(resRow.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -292f), new Vector2(-96f, 48f));
+
+            TMP_Text resLabel = CreateText("ResolutionLabel", resRow.transform, font, "分辨率", 24f, FontStyles.Normal, SciFiMenuStyle.LabelColor, TextAlignmentOptions.MidlineLeft);
+            SetAnchoredRect(resLabel.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(180f, 40f));
+
+            Button prevResBtn = CreateButton("PrevResBtn", resRow.transform, font, "<", 24f, SciFiMenuStyle.TitleColor, out _);
+            SetAnchoredRect(prevResBtn.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(190f, 0f), new Vector2(54f, 46f));
+            prevResBtn.onClick.AddListener(() => StepResolution(-1));
+
+            GameObject resValueBox = new GameObject("ResolutionValueBox", typeof(RectTransform), typeof(Image));
+            resValueBox.transform.SetParent(resRow.transform, false);
+            SetAnchoredRect(resValueBox.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(254f, 0f), new Vector2(228f, 46f));
+            Image resValueBg = resValueBox.GetComponent<Image>();
+            resValueBg.sprite = SciFiMenuStyle.CardSprite;
+            resValueBg.type = Image.Type.Sliced;
+            resValueBg.color = new Color(0.08f, 0.19f, 0.24f, 0.85f);
+            resValueBg.raycastTarget = false;
+
+            _resolutionValueText = CreateText("ResolutionValueText", resValueBox.transform, font, "1920 × 1080", 21f, FontStyles.Bold, SciFiMenuStyle.TitleColor, TextAlignmentOptions.Center);
+            StretchFull(_resolutionValueText.rectTransform);
+
+            Button nextResBtn = CreateButton("NextResBtn", resRow.transform, font, ">", 24f, SciFiMenuStyle.TitleColor, out _);
+            SetAnchoredRect(nextResBtn.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(492f, 0f), new Vector2(54f, 46f));
+            nextResBtn.onClick.AddListener(() => StepResolution(1));
+
+            _applyResolutionBtn = CreateButton("ApplyResBtn", resRow.transform, font, "应用", 21f, SciFiMenuStyle.TitleColor, out _applyResolutionBtnBg);
+            SetAnchoredRect(_applyResolutionBtn.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(564f, 0f), new Vector2(124f, 46f));
+            _applyResolutionBtn.onClick.AddListener(ApplySelectedResolution);
+
             // 操作说明切角卡片
             GameObject ctrlCard = new GameObject("ControlsCard", typeof(RectTransform), typeof(Image));
             ctrlCard.transform.SetParent(modalGo.transform, false);
-            SetAnchoredRect(ctrlCard.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -258f), new Vector2(-96f, 206f));
+            SetAnchoredRect(ctrlCard.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -362f), new Vector2(-96f, 206f));
             Image ctrlCardBg = ctrlCard.GetComponent<Image>();
             ctrlCardBg.sprite = SciFiMenuStyle.CardSprite;
             ctrlCardBg.type = Image.Type.Sliced;
@@ -1047,26 +1106,177 @@ namespace Game.HotUpdate
 
         private void HandleVolumeChanged(float value)
         {
-            float clamped = Mathf.Clamp01(value);
-            AudioListener.volume = clamped;
-            PlayerPrefs.SetFloat(MasterVolumePrefsKey, clamped);
+            GameAudioSettings.MasterVolume = value;
 
             if (_settingsVolumeValueText != null)
             {
-                _settingsVolumeValueText.text = $"{Mathf.RoundToInt(clamped * 100f)}%";
+                _settingsVolumeValueText.text = $"{Mathf.RoundToInt(GameAudioSettings.MasterVolume * 100f)}%";
+            }
+        }
+
+        private void HandleSfxVolumeChanged(float value)
+        {
+            GameAudioSettings.SfxVolume = value;
+
+            if (_settingsSfxVolumeValueText != null)
+            {
+                _settingsSfxVolumeValueText.text = $"{Mathf.RoundToInt(GameAudioSettings.SfxVolume * 100f)}%";
             }
         }
 
         private void SetFullscreenMode(bool fullscreen)
         {
-            Screen.fullScreen = fullscreen;
+            Vector2Int res = GetCurrentSelectedOrScreenResolution();
+            FullScreenMode mode = fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
+            Screen.SetResolution(res.x, res.y, mode);
+            PlayerPrefs.SetInt(FullscreenPrefsKey, fullscreen ? 1 : 0);
+            PlayerPrefs.SetInt(ResolutionWidthPrefsKey, res.x);
+            PlayerPrefs.SetInt(ResolutionHeightPrefsKey, res.y);
+            PlayerPrefs.Save();
             RefreshDisplayButtons(fullscreen);
+            RefreshResolutionControls();
             PlaySfx(_hoverSfx, 0.45f);
+        }
+
+        private void BuildAvailableResolutions()
+        {
+            _availableResolutions.Clear();
+            var seen = new HashSet<Vector2Int>();
+
+            Resolution[] systemResolutions = Screen.resolutions;
+            if (systemResolutions != null)
+            {
+                for (int i = 0; i < systemResolutions.Length; i++)
+                {
+                    int w = systemResolutions[i].width;
+                    int h = systemResolutions[i].height;
+                    if (w < 800 || h < 600)
+                    {
+                        continue;
+                    }
+
+                    var size = new Vector2Int(w, h);
+                    if (seen.Add(size))
+                    {
+                        _availableResolutions.Add(size);
+                    }
+                }
+            }
+
+            if (_availableResolutions.Count == 0)
+            {
+                _availableResolutions.Add(new Vector2Int(1280, 720));
+                _availableResolutions.Add(new Vector2Int(1600, 900));
+                _availableResolutions.Add(new Vector2Int(1920, 1080));
+                _availableResolutions.Add(new Vector2Int(2560, 1440));
+            }
+
+            _availableResolutions.Sort((a, b) =>
+            {
+                int areaCmp = (a.x * a.y).CompareTo(b.x * b.y);
+                return areaCmp != 0 ? areaCmp : a.x.CompareTo(b.x);
+            });
+
+            _selectedResolutionIndex = FindClosestResolutionIndex(Screen.width, Screen.height);
+        }
+
+        private void ApplySavedDisplaySettings()
+        {
+            if (Application.isEditor)
+            {
+                return;
+            }
+
+            bool hasSavedRes = PlayerPrefs.HasKey(ResolutionWidthPrefsKey) && PlayerPrefs.HasKey(ResolutionHeightPrefsKey);
+            bool hasSavedFullscreen = PlayerPrefs.HasKey(FullscreenPrefsKey);
+            if (!hasSavedRes && !hasSavedFullscreen)
+            {
+                return;
+            }
+
+            int width = hasSavedRes ? PlayerPrefs.GetInt(ResolutionWidthPrefsKey, Screen.width) : Screen.width;
+            int height = hasSavedRes ? PlayerPrefs.GetInt(ResolutionHeightPrefsKey, Screen.height) : Screen.height;
+            bool fullscreen = hasSavedFullscreen ? PlayerPrefs.GetInt(FullscreenPrefsKey, 1) != 0 : Screen.fullScreen;
+
+            if (width >= 800 && height >= 600)
+            {
+                FullScreenMode mode = fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
+                Screen.SetResolution(width, height, mode);
+                _selectedResolutionIndex = FindClosestResolutionIndex(width, height);
+            }
+        }
+
+        private void StepResolution(int delta)
+        {
+            if (_availableResolutions.Count == 0)
+            {
+                BuildAvailableResolutions();
+            }
+
+            int count = _availableResolutions.Count;
+            _selectedResolutionIndex = ((_selectedResolutionIndex + delta) % count + count) % count;
+            RefreshResolutionControls();
+            PlaySfx(_hoverSfx, 0.45f);
+        }
+
+        private void ApplySelectedResolution()
+        {
+            Vector2Int res = GetCurrentSelectedOrScreenResolution();
+            bool fullscreen = Screen.fullScreen;
+            FullScreenMode mode = fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
+            Screen.SetResolution(res.x, res.y, mode);
+            PlayerPrefs.SetInt(ResolutionWidthPrefsKey, res.x);
+            PlayerPrefs.SetInt(ResolutionHeightPrefsKey, res.y);
+            PlayerPrefs.SetInt(FullscreenPrefsKey, fullscreen ? 1 : 0);
+            PlayerPrefs.Save();
+            RefreshResolutionControls();
+            PlaySfx(_confirmSfx, 0.6f);
+        }
+
+        private Vector2Int GetCurrentSelectedOrScreenResolution()
+        {
+            if (_availableResolutions.Count == 0)
+            {
+                BuildAvailableResolutions();
+            }
+
+            int idx = Mathf.Clamp(_selectedResolutionIndex, 0, _availableResolutions.Count - 1);
+            return _availableResolutions[idx];
+        }
+
+        private int FindClosestResolutionIndex(int width, int height)
+        {
+            if (_availableResolutions.Count == 0)
+            {
+                return 0;
+            }
+
+            int bestIndex = 0;
+            long bestDist = long.MaxValue;
+            for (int i = 0; i < _availableResolutions.Count; i++)
+            {
+                Vector2Int r = _availableResolutions[i];
+                if (r.x == width && r.y == height)
+                {
+                    return i;
+                }
+
+                long dx = (long)r.x - width;
+                long dy = (long)r.y - height;
+                long dist = dx * dx + dy * dy;
+                if (dist < bestDist)
+                {
+                    bestDist = dist;
+                    bestIndex = i;
+                }
+            }
+
+            return bestIndex;
         }
 
         private void RefreshSettingsModalState()
         {
-            float vol = Mathf.Clamp01(PlayerPrefs.GetFloat(MasterVolumePrefsKey, AudioListener.volume));
+            float vol = GameAudioSettings.MasterVolume;
             if (_settingsVolumeSlider != null)
             {
                 _settingsVolumeSlider.SetValueWithoutNotify(vol);
@@ -1077,7 +1287,28 @@ namespace Game.HotUpdate
                 _settingsVolumeValueText.text = $"{Mathf.RoundToInt(vol * 100f)}%";
             }
 
+            float sfxVol = GameAudioSettings.SfxVolume;
+            if (_settingsSfxVolumeSlider != null)
+            {
+                _settingsSfxVolumeSlider.SetValueWithoutNotify(sfxVol);
+            }
+
+            if (_settingsSfxVolumeValueText != null)
+            {
+                _settingsSfxVolumeValueText.text = $"{Mathf.RoundToInt(sfxVol * 100f)}%";
+            }
+
+            if (_availableResolutions.Count == 0)
+            {
+                BuildAvailableResolutions();
+            }
+            else
+            {
+                _selectedResolutionIndex = FindClosestResolutionIndex(Screen.width, Screen.height);
+            }
+
             RefreshDisplayButtons(Screen.fullScreen);
+            RefreshResolutionControls();
         }
 
         private void RefreshDisplayButtons(bool isFullscreen)
@@ -1090,6 +1321,26 @@ namespace Game.HotUpdate
             if (_windowedBtnBg != null)
             {
                 _windowedBtnBg.color = isFullscreen ? DisplayInactiveTint : DisplayActiveTint;
+            }
+        }
+
+        private void RefreshResolutionControls()
+        {
+            Vector2Int selected = GetCurrentSelectedOrScreenResolution();
+            if (_resolutionValueText != null)
+            {
+                _resolutionValueText.text = $"{selected.x} × {selected.y}";
+            }
+
+            bool isPendingChange = selected.x != Screen.width || selected.y != Screen.height;
+            if (_applyResolutionBtnBg != null)
+            {
+                _applyResolutionBtnBg.color = isPendingChange ? DisplayActiveTint : DisplayInactiveTint;
+            }
+
+            if (_applyResolutionBtn != null)
+            {
+                _applyResolutionBtn.interactable = true;
             }
         }
 

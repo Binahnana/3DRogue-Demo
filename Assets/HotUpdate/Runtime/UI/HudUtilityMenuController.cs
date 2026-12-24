@@ -75,6 +75,14 @@ namespace Game.HotUpdate
         private TMP_FontAsset _fontAsset;
         private Slider _volumeSlider;
         private TMP_Text _volumeValueText;
+        private Slider _sfxVolumeSlider;
+        private TMP_Text _sfxVolumeValueText;
+        private Image _fullscreenBtnBg;
+        private Image _windowedBtnBg;
+        private TMP_Text _resolutionValueText;
+        private Image _applyResolutionBtnBg;
+        private readonly List<Vector2Int> _availableResolutions = new List<Vector2Int>();
+        private int _selectedResolutionIndex;
         private SynergyRowView[] _synergyRows;
 
         private readonly List<BuildOwnedRowView> _buildRowPool = new List<BuildOwnedRowView>(16);
@@ -103,6 +111,8 @@ namespace Game.HotUpdate
         private static readonly Color EpicAccent = new Color(0.753f, 0.518f, 0.988f, 1f);      // #C084FC
         private static readonly Color LegendaryAccent = new Color(0.984f, 0.784f, 0.259f, 1f); // #FBC842
         private static readonly Color MythicAccent = new Color(0.965f, 0.365f, 0.435f, 1f);    // #F65D6F
+        private static readonly Color DisplayActiveTint = new Color(1.18f, 1.24f, 1.26f, 1f);
+        private static readonly Color DisplayInactiveTint = new Color(0.62f, 0.72f, 0.76f, 0.78f);
 
         private DeathMenuController _deathMenu;
 
@@ -120,8 +130,9 @@ namespace Game.HotUpdate
 
         private void Awake()
         {
-            float savedVolume = PlayerPrefs.GetFloat(MasterVolumePrefsKey, 1f);
-            AudioListener.volume = Mathf.Clamp01(savedVolume);
+            GameAudioSettings.LoadAndApplyAudio();
+            GameAudioSettings.BuildAvailableResolutions(_availableResolutions);
+            GameAudioSettings.ApplySavedDisplaySettingsOnBoot();
         }
 
         private void Update()
@@ -254,7 +265,13 @@ namespace Game.HotUpdate
             ScrollRect buildScrollRect = null,
             TMP_Text synergyTipText = null,
             ScrollRect synergyScrollRect = null,
-            TMP_FontAsset fontAsset = null)
+            TMP_FontAsset fontAsset = null,
+            Slider sfxVolumeSlider = null,
+            TMP_Text sfxVolumeValueText = null,
+            Image fullscreenBtnBg = null,
+            Image windowedBtnBg = null,
+            TMP_Text resolutionValueText = null,
+            Image applyResolutionBtnBg = null)
         {
             _menuCanvas = menuCanvas;
             _menuCanvasGroup = menuCanvasGroup;
@@ -264,6 +281,12 @@ namespace Game.HotUpdate
             _settingsTabBtnBg = settingsTabBtnBg;
             _volumeSlider = volumeSlider;
             _volumeValueText = volumeValueText;
+            _sfxVolumeSlider = sfxVolumeSlider;
+            _sfxVolumeValueText = sfxVolumeValueText;
+            _fullscreenBtnBg = fullscreenBtnBg;
+            _windowedBtnBg = windowedBtnBg;
+            _resolutionValueText = resolutionValueText;
+            _applyResolutionBtnBg = applyResolutionBtnBg;
             _synergyRows = synergyRows;
             _buildTabRoot = buildTabRoot;
             _buildTabBtnBg = buildTabBtnBg;
@@ -276,12 +299,7 @@ namespace Game.HotUpdate
             _synergyScrollRect = synergyScrollRect;
             _fontAsset = fontAsset != null ? fontAsset : (TMP_Settings.instance != null ? TMP_Settings.defaultFontAsset : null);
 
-            if (_volumeSlider != null)
-            {
-                float vol = Mathf.Clamp01(AudioListener.volume);
-                _volumeSlider.SetValueWithoutNotify(vol);
-                UpdateVolumeLabel(vol);
-            }
+            RefreshSettingsTab();
 
             SetMenuVisible(false);
         }
@@ -383,15 +401,128 @@ namespace Game.HotUpdate
             {
                 RefreshSynergyRows();
             }
+            else if (_activeTab == TabSettings)
+            {
+                RefreshSettingsTab();
+            }
         }
 
         /// <summary>处理主音量滑条变化。</summary>
         public void OnVolumeChanged(float value)
         {
-            float clamped = Mathf.Clamp01(value);
-            AudioListener.volume = clamped;
-            PlayerPrefs.SetFloat(MasterVolumePrefsKey, clamped);
-            UpdateVolumeLabel(clamped);
+            GameAudioSettings.MasterVolume = value;
+            UpdateVolumeLabel(GameAudioSettings.MasterVolume);
+        }
+
+        /// <summary>处理音效音量滑条变化（影响枪声、换弹、空仓、受击/死亡语音与 UI 音效）。</summary>
+        public void OnSfxVolumeChanged(float value)
+        {
+            GameAudioSettings.SfxVolume = value;
+            UpdateSfxVolumeLabel(GameAudioSettings.SfxVolume);
+        }
+
+        /// <summary>切换全屏/窗口模式并沿用当前选中的分辨率。</summary>
+        public void SetFullscreenMode(bool fullscreen)
+        {
+            Vector2Int res = GetCurrentSelectedOrScreenResolution();
+            GameAudioSettings.ApplyDisplaySettings(res.x, res.y, fullscreen);
+            RefreshDisplayButtons(fullscreen);
+            RefreshResolutionControls();
+        }
+
+        /// <summary>步进切换待应用的分辨率选项。</summary>
+        public void StepResolution(int delta)
+        {
+            if (_availableResolutions.Count == 0)
+            {
+                GameAudioSettings.BuildAvailableResolutions(_availableResolutions);
+            }
+
+            int count = _availableResolutions.Count;
+            _selectedResolutionIndex = ((_selectedResolutionIndex + delta) % count + count) % count;
+            RefreshResolutionControls();
+        }
+
+        /// <summary>立即应用并保存当前选中的分辨率。</summary>
+        public void ApplySelectedResolution()
+        {
+            Vector2Int res = GetCurrentSelectedOrScreenResolution();
+            GameAudioSettings.ApplyDisplaySettings(res.x, res.y, Screen.fullScreen);
+            RefreshResolutionControls();
+        }
+
+        private Vector2Int GetCurrentSelectedOrScreenResolution()
+        {
+            if (_availableResolutions.Count == 0)
+            {
+                GameAudioSettings.BuildAvailableResolutions(_availableResolutions);
+                _selectedResolutionIndex = GameAudioSettings.FindClosestResolutionIndex(_availableResolutions, Screen.width, Screen.height);
+            }
+
+            int idx = Mathf.Clamp(_selectedResolutionIndex, 0, _availableResolutions.Count - 1);
+            return _availableResolutions[idx];
+        }
+
+        private void RefreshSettingsTab()
+        {
+            float vol = GameAudioSettings.MasterVolume;
+            if (_volumeSlider != null)
+            {
+                _volumeSlider.SetValueWithoutNotify(vol);
+            }
+            UpdateVolumeLabel(vol);
+
+            float sfxVol = GameAudioSettings.SfxVolume;
+            if (_sfxVolumeSlider != null)
+            {
+                _sfxVolumeSlider.SetValueWithoutNotify(sfxVol);
+            }
+            UpdateSfxVolumeLabel(sfxVol);
+
+            if (_availableResolutions.Count == 0)
+            {
+                GameAudioSettings.BuildAvailableResolutions(_availableResolutions);
+            }
+
+            _selectedResolutionIndex = GameAudioSettings.FindClosestResolutionIndex(_availableResolutions, Screen.width, Screen.height);
+            RefreshDisplayButtons(Screen.fullScreen);
+            RefreshResolutionControls();
+        }
+
+        private void UpdateSfxVolumeLabel(float volume)
+        {
+            if (_sfxVolumeValueText != null)
+            {
+                _sfxVolumeValueText.text = $"{Mathf.RoundToInt(Mathf.Clamp01(volume) * 100f)}%";
+            }
+        }
+
+        private void RefreshDisplayButtons(bool isFullscreen)
+        {
+            if (_fullscreenBtnBg != null)
+            {
+                _fullscreenBtnBg.color = isFullscreen ? DisplayActiveTint : DisplayInactiveTint;
+            }
+
+            if (_windowedBtnBg != null)
+            {
+                _windowedBtnBg.color = isFullscreen ? DisplayInactiveTint : DisplayActiveTint;
+            }
+        }
+
+        private void RefreshResolutionControls()
+        {
+            Vector2Int selected = GetCurrentSelectedOrScreenResolution();
+            if (_resolutionValueText != null)
+            {
+                _resolutionValueText.text = $"{selected.x} × {selected.y}";
+            }
+
+            bool isPendingChange = selected.x != Screen.width || selected.y != Screen.height;
+            if (_applyResolutionBtnBg != null)
+            {
+                _applyResolutionBtnBg.color = isPendingChange ? DisplayActiveTint : DisplayInactiveTint;
+            }
         }
 
         /// <summary>重新开始当前关卡。</summary>

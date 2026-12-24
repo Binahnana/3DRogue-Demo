@@ -870,11 +870,12 @@ namespace Game.HotUpdate
             float minPitch = Mathf.Min(_firePitchMin, _firePitchMax);
             float maxPitch = Mathf.Max(_firePitchMin, _firePitchMax);
 
+            float fireVol = _fireVolume * GameAudioSettings.SfxVolume;
             source.clip = _fireClip;
             source.loop = false;
             source.spatialBlend = 0f;
             source.priority = 96;
-            source.volume = _fireVolume;
+            source.volume = fireVol;
             source.pitch = UnityEngine.Random.Range(minPitch, maxPitch);
             source.time = (_fireClipStartOffset > 0f && _fireClip.length > _fireClipStartOffset + 0.05f)
                 ? _fireClipStartOffset
@@ -889,7 +890,7 @@ namespace Game.HotUpdate
 
             _fireVoiceActive[voiceIndex] = true;
             _fireVoiceElapsed[voiceIndex] = 0f;
-            _fireVoiceStartVolume[voiceIndex] = _fireVolume;
+            _fireVoiceStartVolume[voiceIndex] = fireVol;
             _nextFireVoiceIndex = (voiceIndex + 1) % poolLength;
         }
 
@@ -946,7 +947,7 @@ namespace Game.HotUpdate
             source.loop = false;
             source.spatialBlend = 0f;
             source.priority = 80;
-            source.volume = _reloadVolume;
+            source.volume = _reloadVolume * GameAudioSettings.SfxVolume;
             source.pitch = UnityEngine.Random.Range(minPitch, maxPitch);
             source.time = (_reloadClipStartOffset > 0f && _reloadClip.length > _reloadClipStartOffset + 0.05f)
                 ? _reloadClipStartOffset
@@ -996,7 +997,7 @@ namespace Game.HotUpdate
             source.spatialBlend = 0f;
             source.volume = 1f;
             source.pitch = 1f;
-            source.PlayOneShot(_emptyClip, _emptyVolume);
+            source.PlayOneShot(_emptyClip, _emptyVolume * GameAudioSettings.SfxVolume);
         }
 
         private void UpdateWeaponAudio()

@@ -636,7 +636,7 @@ namespace Game.HotUpdate
             source.spatialBlend = 0f;
             source.loop = false;
             source.priority = 72;
-            source.volume = _hurtVolume;
+            source.volume = _hurtVolume * GameAudioSettings.SfxVolume;
             source.pitch = UnityEngine.Random.Range(minPitch, maxPitch);
             source.time = (_hurtClipStartOffset > 0f && _hurtClip.length > _hurtClipStartOffset + 0.05f)
                 ? _hurtClipStartOffset
@@ -685,7 +685,7 @@ namespace Game.HotUpdate
             source.spatialBlend = 0f;
             source.loop = false;
             source.priority = 72;
-            source.volume = _deathVolume;
+            source.volume = _deathVolume * GameAudioSettings.SfxVolume;
             source.pitch = UnityEngine.Random.Range(minPitch, maxPitch);
             source.time = (_deathClipStartOffset > 0f && _deathClip.length > _deathClipStartOffset + 0.05f)
                 ? _deathClipStartOffset
