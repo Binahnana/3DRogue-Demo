@@ -13,7 +13,7 @@ namespace Game.Tests.PlayMode
         private const string ZombiePrefabPath = "Assets/Resource/Prefab/Zombie.prefab";
         private const string ZombiePlusPrefabPath = "Assets/Resource/Prefab/ZombiePlus.prefab";
         private const string BossPrefabPath = "Assets/Resource/Prefab/Boss.prefab";
-        private const string SampleScenePath = "Assets/Scenes/SampleScene.unity";
+        private const string SampleScenePath = "Assets/Scenes/Run.unity";
 
         private readonly List<GameObject> _createdObjects = new List<GameObject>();
 
@@ -59,7 +59,8 @@ namespace Game.Tests.PlayMode
             int normalPrewarm = 4,
             int elitePrewarm = 2,
             bool includeDedicatedBoss = false,
-            int bossPrewarm = 1)
+            int bossPrewarm = 1,
+            bool includeZombie2 = false)
         {
             var playerGo = Track(new GameObject("TestWavePlayer"));
             playerGo.transform.position = playerPosition;
@@ -87,6 +88,11 @@ namespace Game.Tests.PlayMode
                 new EnemySpawnEntry("Zombie", LoadPrefab(ZombiePrefabPath), "Zombie", 1f, 10, 0f, normalPrewarm),
                 new EnemySpawnEntry("ZombiePlus", LoadPrefab(ZombiePlusPrefabPath), "ZombiePlus", 0f, 45, 0f, elitePrewarm)
             };
+
+            if (includeZombie2)
+            {
+                entries.Add(new EnemySpawnEntry("Zombie2", LoadPrefab("Assets/Resource/Prefab/Zombie2.prefab"), "Zombie2", 1f, 10, 0f, normalPrewarm));
+            }
 
             if (includeDedicatedBoss)
             {
@@ -514,6 +520,73 @@ namespace Game.Tests.PlayMode
 #else
             Assert.Inconclusive("SampleScene 加载校验仅在 Unity Editor PlayMode 下执行。");
 #endif
+        }
+
+        [UnityTest]
+        public IEnumerator WaveSpawner_SpawnsBothNormalVariants_WhenConfigured_AndFallsBackWhenEmpty()
+        {
+            var (_, _, enemySpawner, waveSpawner) = CreateWaveRig(Vector3.zero, normalPrewarm: 4, elitePrewarm: 1, includeZombie2: true);
+            yield return null;
+
+            var variantField = typeof(WaveSpawner).GetField("_normalEnemyVariantIds", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.IsNotNull(variantField);
+
+            // 1. 未配置变体列表时保持只刷默认 "Zombie"（向后兼容）
+            variantField.SetValue(waveSpawner, null);
+            WaveConfig wave1 = waveSpawner.Waves[0];
+            waveSpawner.SetElapsedTimeForTesting(0.1f, resetTrackTimers: true);
+            for (int i = 0; i < 6; i++)
+            {
+                waveSpawner.StepForTesting(wave1.spawnInterval);
+            }
+
+            Assert.Greater(enemySpawner.ActiveEnemies.Count, 0);
+            for (int i = 0; i < enemySpawner.ActiveEnemies.Count; i++)
+            {
+                Assert.AreEqual("Zombie", enemySpawner.ActiveEnemies[i].EnemyId, "未配置变体时应只刷默认 Zombie。");
+            }
+
+            // 2. 配置双变体 ["Zombie", "Zombie2"] 后应同时刷出两种普通僵尸
+            waveSpawner.ResetWaves(despawnAllActive: true);
+            variantField.SetValue(waveSpawner, new[] { "Zombie", "Zombie2" });
+
+            int seenZombie1 = 0;
+            int seenZombie2 = 0;
+            var waveList = new List<WaveConfig>
+            {
+                new WaveConfig
+                {
+                    waveIndex = 1,
+                    waveName = "VariantTest",
+                    startTime = 0f,
+                    endTime = 60f,
+                    spawnInterval = 0.2f,
+                    spawnCountPerTick = 4,
+                    maxActiveEnemies = 30,
+                    hpMultiplier = 1f,
+                    speedMultiplier = 1f,
+                    normalExpReward = 10,
+                    hasElite = false,
+                    isBossWave = false
+                }
+            };
+            waveSpawner.SetWaves(waveList);
+            waveSpawner.SetElapsedTimeForTesting(0f, resetTrackTimers: true);
+
+            for (int i = 0; i < 10; i++)
+            {
+                waveSpawner.StepForTesting(0.2f);
+            }
+
+            for (int i = 0; i < enemySpawner.ActiveEnemies.Count; i++)
+            {
+                string id = enemySpawner.ActiveEnemies[i].EnemyId;
+                if (id == "Zombie") seenZombie1++;
+                else if (id == "Zombie2") seenZombie2++;
+            }
+
+            Assert.Greater(seenZombie1, 0, $"配置双变体后应刷出 Zombie（实际 Zombie={seenZombie1}, Zombie2={seenZombie2}）。");
+            Assert.Greater(seenZombie2, 0, $"配置双变体后应刷出 Zombie2（实际 Zombie={seenZombie1}, Zombie2={seenZombie2}）。");
         }
     }
 }

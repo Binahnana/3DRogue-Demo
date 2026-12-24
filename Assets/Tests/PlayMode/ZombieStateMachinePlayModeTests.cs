@@ -590,8 +590,8 @@ namespace Game.Tests.PlayMode
         [UnityTest]
         public IEnumerator SampleScene_NavMeshAndZombieChase_NavigatesAroundObstacleWithoutPenetrating()
         {
-            var loadOp = SceneManager.LoadSceneAsync("SampleScene", LoadSceneMode.Single);
-            Assert.IsNotNull(loadOp, "未能加载 SampleScene。");
+            var loadOp = SceneManager.LoadSceneAsync("Run", LoadSceneMode.Single);
+            Assert.IsNotNull(loadOp, "未能加载 Run 场景。");
             while (!loadOp.isDone)
             {
                 yield return null;
@@ -691,6 +691,68 @@ namespace Game.Tests.PlayMode
 
             Assert.IsFalse(penetratedBarrier, $"僵尸不应穿透 Barrier_NE_Mid 碰撞体（当前位置={zombie.transform.position}, 障碍边界={barrierBounds}）。");
             Assert.Greater(maxAbsDeltaX, 0.5f, $"僵尸应绕过 Barrier_NE_Mid 而非直线顶墙穿障（maxAbsDeltaX={maxAbsDeltaX:F3}）。");
+        }
+
+        [UnityTest]
+        public IEnumerator NormalZombieVariants_HaveValidHumanoidUrpSetup_AndDieOnFatalDamage()
+        {
+#if UNITY_EDITOR
+            string[] variantPaths =
+            {
+                "Assets/Resource/Prefab/Zombie.prefab",
+                "Assets/Resource/Prefab/Zombie2.prefab"
+            };
+
+            for (int v = 0; v < variantPaths.Length; v++)
+            {
+                string path = variantPaths[v];
+                var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                Assert.IsNotNull(prefab, $"未找到普通僵尸预制体: {path}");
+
+                var anim = prefab.GetComponent<Animator>();
+                Assert.IsNotNull(anim, $"{path} 应挂载 Animator。");
+                Assert.IsNotNull(anim.avatar, $"{path} 应绑定 Avatar。");
+                Assert.IsTrue(anim.avatar.isValid && anim.avatar.isHuman, $"{path} 应为有效 Humanoid Avatar。");
+                Assert.IsNotNull(anim.runtimeAnimatorController, $"{path} 应绑定 Controller。");
+                Assert.AreEqual("ZombieAnimator", anim.runtimeAnimatorController.name, $"{path} 应绑定 ZombieAnimator。");
+                Assert.IsFalse(anim.applyRootMotion, $"{path} 应关闭 applyRootMotion。");
+
+                var comps = prefab.GetComponentsInChildren<MonoBehaviour>(true);
+                for (int i = 0; i < comps.Length; i++)
+                {
+                    if (comps[i] != null)
+                    {
+                        Assert.AreNotEqual("FreeZombie_EyesGlow", comps[i].GetType().Name, $"{path} 不应残留 FreeZombie_EyesGlow。");
+                    }
+                }
+
+                var smrs = prefab.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+                Assert.Greater(smrs.Length, 0, $"{path} 应包含 SkinnedMeshRenderer。");
+                for (int i = 0; i < smrs.Length; i++)
+                {
+                    Material[] mats = smrs[i].sharedMaterials;
+                    for (int j = 0; j < mats.Length; j++)
+                    {
+                        Assert.IsNotNull(mats[j], $"{path}/{smrs[i].name} 槽位 {j} 材质不应为空。");
+                        Assert.AreEqual("Universal Render Pipeline/Lit", mats[j].shader.name, $"{path}/{smrs[i].name} 槽位 {j} 材质应为 URP Lit。");
+                    }
+                }
+
+                var instance = Track(Object.Instantiate(prefab, new Vector3(v * 3f, 0f, 0f), Quaternion.identity));
+                var zombie = instance.GetComponent<ZombieController>();
+                Assert.IsNotNull(zombie, $"{path} 应挂载 ZombieController。");
+                zombie.ConfigureTimingsForTesting(baseMaxHealth: 40f, deathDespawnDelay: 1.0f);
+                yield return null;
+
+                Assert.IsTrue(zombie.IsAlive);
+                Assert.IsTrue(zombie.TakeDamage(100f, Vector3.back), $"{path} 应能正常承受致命伤害。");
+                Assert.IsFalse(zombie.IsAlive, $"{path} 承受致命伤害后应死亡。");
+                Assert.AreEqual(ZombieStateId.Dead, zombie.CurrentState, $"{path} 死亡后状态应为 Dead。");
+            }
+#else
+            Assert.Inconclusive("此测试仅在 Unity Editor PlayMode 下执行。");
+            yield return null;
+#endif
         }
     }
 }

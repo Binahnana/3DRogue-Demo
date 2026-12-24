@@ -69,15 +69,24 @@ namespace Game.HotUpdate
         [SerializeField, Min(1f)] private float _animSpeed = 14f;
 
         private int _slotIndex;
-        private bool _isHovered;
+        private bool _isPointerOver;
         private bool _isInteractive = true;
         private bool _isSelectedHighlight;
         private bool _isDimmed;
+        private bool _isRevealing;
+        private float _revealDelay;
+        private float _revealDuration = 0.24f;
+        private float _revealElapsed;
+        private float _revealOffsetY = -52f;
+        private float _revealStartScale = 0.84f;
+        private float _readyFlashTimer;
         private float _targetGlowAlpha;
         private float _currentGlowAlpha;
         private Color _glowBaseColor = CommonGlow;
         private Vector2 _baseAnchoredPos;
         private bool _hasCapturedBasePos;
+
+        private const float ReadyFlashDuration = 0.22f;
 
         private void Awake()
         {
@@ -86,7 +95,7 @@ namespace Game.HotUpdate
                 _visualRoot = transform as RectTransform;
             }
 
-            if (_visualRoot != null && !_hasCapturedBasePos && _visualRoot != transform)
+            if (_visualRoot != null && !_hasCapturedBasePos)
             {
                 _baseAnchoredPos = _visualRoot.anchoredPosition;
                 _hasCapturedBasePos = true;
@@ -139,8 +148,8 @@ namespace Game.HotUpdate
 
             if (_visualRoot != null)
             {
-                _baseAnchoredPos = _visualRoot == transform ? Vector2.zero : _visualRoot.anchoredPosition;
-                _hasCapturedBasePos = _visualRoot != transform;
+                _baseAnchoredPos = _visualRoot.anchoredPosition;
+                _hasCapturedBasePos = true;
             }
 
             if (_button != null)
@@ -163,9 +172,11 @@ namespace Game.HotUpdate
         public void Bind(int slotIndex, UpgradeDefinition definition, int currentStack, Sprite icon = null, string synergyCue = null)
         {
             _slotIndex = slotIndex;
-            _isHovered = false;
+            _isPointerOver = false;
             _isSelectedHighlight = false;
             _isDimmed = false;
+            _isRevealing = false;
+            _readyFlashTimer = 0f;
             _isInteractive = definition != null;
 
             if (_button != null)
@@ -233,9 +244,48 @@ namespace Game.HotUpdate
             ResetVisualInstant();
         }
 
+        /// <summary>设置卡片当前是否可交互（同步 Button.interactable）。</summary>
+        public void SetInteractive(bool interactive)
+        {
+            _isInteractive = interactive && gameObject.activeSelf;
+            if (_button != null)
+            {
+                _button.interactable = _isInteractive;
+            }
+        }
+
+        /// <summary>准备卡片分批展开入场动画，立即置于入场前隐藏初态并禁用交互。</summary>
+        public void PrepareForReveal(float delay, float duration, float offsetY, float startScale)
+        {
+            _isRevealing = true;
+            _revealDelay = Mathf.Max(0f, delay);
+            _revealDuration = Mathf.Max(0.05f, duration);
+            _revealElapsed = 0f;
+            _revealOffsetY = offsetY;
+            _revealStartScale = startScale;
+            _readyFlashTimer = 0f;
+
+            if (!_hasCapturedBasePos && _visualRoot != null)
+            {
+                _baseAnchoredPos = _visualRoot.anchoredPosition;
+                _hasCapturedBasePos = true;
+            }
+
+            ApplyPreRevealVisualState();
+            SetInteractive(false);
+        }
+
+        /// <summary>触发约 0.22s 的柔和稀有度光晕脉冲，提示玩家此时已可点击选择。</summary>
+        public void PlayUnlockPulse()
+        {
+            _readyFlashTimer = ReadyFlashDuration;
+        }
+
         /// <summary>设置选中反馈状态（selected=true 高亮放大，否则淡出变暗）。</summary>
         public void SetSelectionFeedback(bool isSelected)
         {
+            _isRevealing = false;
+            _readyFlashTimer = 0f;
             _isInteractive = false;
             _isSelectedHighlight = isSelected;
             _isDimmed = !isSelected;
@@ -246,9 +296,74 @@ namespace Game.HotUpdate
             }
         }
 
-        /// <summary>由面板在 unscaled Update 中统一驱动悬停与选中动画。</summary>
+        /// <summary>由面板在 unscaled Update 中统一驱动入场、解锁脉冲、悬停与选中动画。</summary>
         public void TickVisual(float unscaledDeltaTime)
         {
+            float dt = Mathf.Max(0f, unscaledDeltaTime);
+
+            if (_isRevealing)
+            {
+                _revealElapsed += dt;
+                if (_revealElapsed < _revealDelay)
+                {
+                    ApplyPreRevealVisualState();
+                    return;
+                }
+
+                float rawT = Mathf.Clamp01((_revealElapsed - _revealDelay) / _revealDuration);
+                if (rawT >= 1f)
+                {
+                    ResetVisualInstant();
+                    _isRevealing = false;
+                    return;
+                }
+
+                // 快速淡入
+                float alphaT = Mathf.Clamp01(rawT / 0.55f);
+                float alpha = 1f - (1f - alphaT) * (1f - alphaT);
+
+                // EaseOutCubic 位移
+                float inv = 1f - rawT;
+                float easeOutCubic = 1f - inv * inv * inv;
+                float offsetY = Mathf.Lerp(_revealOffsetY, 0f, easeOutCubic);
+
+                // 轻微 EaseOutBack 缩放（0.84 -> 1.0 时峰值约 1.02 再回落至 1.0）
+                const float c1 = 1.9f;
+                const float c3 = c1 + 1f;
+                float easeOutBack = 1f + c3 * inv * inv * (-inv) + c1 * inv * inv;
+                float scale = Mathf.LerpUnclamped(_revealStartScale, 1f, easeOutBack);
+
+                // 落地瞬间柔和稀有度光晕闪动
+                float landingT = Mathf.Clamp01((rawT - 0.38f) / 0.62f);
+                float flash = Mathf.Sin(landingT * Mathf.PI);
+                float revealGlow = _glowBaseColor.a * 0.9f * flash;
+
+                if (_canvasGroup != null)
+                {
+                    _canvasGroup.alpha = alpha;
+                }
+
+                if (_visualRoot != null)
+                {
+                    _visualRoot.localScale = new Vector3(scale, scale, 1f);
+                    if (_hasCapturedBasePos)
+                    {
+                        _visualRoot.anchoredPosition = _baseAnchoredPos + new Vector2(0f, offsetY);
+                    }
+                }
+
+                _targetGlowAlpha = revealGlow;
+                _currentGlowAlpha = revealGlow;
+                if (_glowOverlayImage != null)
+                {
+                    Color c = _glowBaseColor;
+                    c.a = _currentGlowAlpha;
+                    _glowOverlayImage.color = c;
+                }
+
+                return;
+            }
+
             float targetScale = 1f;
             float targetLift = 0f;
             float targetGroupAlpha = 1f;
@@ -266,14 +381,23 @@ namespace Game.HotUpdate
                 targetGroupAlpha = 0.35f;
                 targetGlow = 0f;
             }
-            else if (_isHovered && _isInteractive)
+            else if (_isPointerOver && _isInteractive)
             {
                 targetScale = _hoverScale;
                 targetLift = _hoverLiftPixels;
                 targetGlow = _glowBaseColor.a;
             }
 
-            float t = 1f - Mathf.Exp(-_animSpeed * Mathf.Max(0f, unscaledDeltaTime));
+            float pulseGlow = 0f;
+            if (_readyFlashTimer > 0f)
+            {
+                _readyFlashTimer = Mathf.Max(0f, _readyFlashTimer - dt);
+                float pulseT = _readyFlashTimer / ReadyFlashDuration;
+                pulseGlow = _glowBaseColor.a * 1.15f * Mathf.Sin(pulseT * Mathf.PI);
+                targetGlow = Mathf.Max(targetGlow, pulseGlow);
+            }
+
+            float t = 1f - Mathf.Exp(-_animSpeed * dt);
 
             if (_visualRoot != null)
             {
@@ -294,7 +418,7 @@ namespace Game.HotUpdate
             }
 
             _targetGlowAlpha = targetGlow;
-            _currentGlowAlpha = Mathf.Lerp(_currentGlowAlpha, _targetGlowAlpha, t);
+            _currentGlowAlpha = Mathf.Max(Mathf.Lerp(_currentGlowAlpha, _targetGlowAlpha, t), pulseGlow);
             if (_glowOverlayImage != null)
             {
                 Color c = _glowBaseColor;
@@ -305,25 +429,48 @@ namespace Game.HotUpdate
 
         public void OnPointerEnter(PointerEventData eventData)
         {
-            if (_isInteractive)
-            {
-                _isHovered = true;
-            }
+            _isPointerOver = true;
         }
 
         public void OnPointerExit(PointerEventData eventData)
         {
-            _isHovered = false;
+            _isPointerOver = false;
         }
 
         private void HandleButtonClick()
         {
-            if (!_isInteractive)
+            if (!_isInteractive || _isRevealing)
             {
                 return;
             }
 
             OnCardClicked?.Invoke(_slotIndex);
+        }
+
+        private void ApplyPreRevealVisualState()
+        {
+            if (_canvasGroup != null)
+            {
+                _canvasGroup.alpha = 0f;
+            }
+
+            if (_visualRoot != null)
+            {
+                _visualRoot.localScale = new Vector3(_revealStartScale, _revealStartScale, 1f);
+                if (_hasCapturedBasePos)
+                {
+                    _visualRoot.anchoredPosition = _baseAnchoredPos + new Vector2(0f, _revealOffsetY);
+                }
+            }
+
+            _currentGlowAlpha = 0f;
+            _targetGlowAlpha = 0f;
+            if (_glowOverlayImage != null)
+            {
+                Color c = _glowBaseColor;
+                c.a = 0f;
+                _glowOverlayImage.color = c;
+            }
         }
 
         private void ApplyRarityPalette(int rarity)

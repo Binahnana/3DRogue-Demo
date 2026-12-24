@@ -427,7 +427,7 @@ MonoBehaviour:
   _loadingHintText: {fileID: 247358255}
   _bgmSource: {fileID: 1906216998}
   _sfxSource: {fileID: 1906216996}
-  _bgmClip: {fileID: 8300000, guid: 0619c83f3a316514fa98ce31d4038f9d, type: 3}
+  _bgmClip: {fileID: 8300000, guid: d9c503cc50dcadd449770b67401aba11, type: 3}
   _hoverSfx: {fileID: 8300000, guid: e031453d1b02d8a4abc65b53dc3b4745, type: 3}
   _confirmSfx: {fileID: 8300000, guid: fad9f5465e0c9f149acd6b5b61c02f7c, type: 3}
   _cancelSfx: {fileID: 8300000, guid: d2469d77c84a31547b314f692101aaab, type: 3}

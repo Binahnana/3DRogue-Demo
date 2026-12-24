@@ -14,7 +14,7 @@ namespace Game.Tests.PlayMode
     {
         private const string PlayerPrefabPath = "Assets/Resource/Prefab/Player.prefab";
         private const string ZombiePrefabPath = "Assets/Resource/Prefab/Zombie.prefab";
-        private const string SampleScenePath = "Assets/Scenes/SampleScene.unity";
+        private const string RunScenePath = "Assets/Scenes/Run.unity";
         private const string LiberationFontPath = "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset";
         private const string FallbackFontPath = "Assets/Resource/Fonts/HUD_CJK_Fallback_SDF.asset";
 
@@ -403,6 +403,39 @@ namespace Game.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator PlayerHud_ShieldDisplay_EnablesRichTextAndDoesNotShowRawColorTags()
+        {
+            var rig = CreateHudRig();
+            CreateTestPlayer(out var playerCtrl, out var health, out var exp, out var weapon);
+            yield return null;
+
+            rig.HealthText.richText = false;
+            rig.Controller.BindPlayer(playerCtrl, health, exp, weapon);
+            Assert.IsFalse(rig.Controller.IsShieldOverlayVisible, "初始无护盾时蓝色护盾遮罩应隐藏。");
+
+            health.AddShield(25f);
+            rig.HealthText.ForceMeshUpdate();
+
+            Assert.IsTrue(rig.HealthText.richText, "绑定玩家后，血量文本必须自动开启 richText。");
+            Assert.AreEqual("100 / 100", rig.Controller.DisplayedHealthText, "血量文本应保持纯净的当前 / 上限格式，不拼接护盾数值。");
+            string parsed = rig.HealthText.GetParsedText();
+            Assert.IsFalse(parsed.Contains("+25"), $"血量文本不应再拼接 +25 护盾数值: '{parsed}'");
+            Assert.IsFalse(parsed.Contains("<color"), $"解析后的血量文本不应显示原始 <color 标签: '{parsed}'");
+            Assert.IsFalse(parsed.Contains("</color>"), $"解析后的血量文本不应显示原始 </color> 标签: '{parsed}'");
+
+            Assert.AreEqual(0.5f, rig.Controller.TargetShieldFillAmount, 0.001f, "25/50 护盾目标遮罩比例应为 0.5。");
+            Assert.IsTrue(rig.Controller.IsShieldOverlayVisible, "获得护盾后蓝色护盾遮罩应显示。");
+
+            yield return new WaitForSeconds(0.15f);
+            Assert.AreEqual(0.5f, rig.Controller.ShieldFillAmount, 0.03f, "护盾遮罩应平滑追随至 0.5。");
+
+            health.TakeDamage(40f);
+            yield return new WaitForSeconds(0.15f);
+            Assert.AreEqual(0f, rig.Controller.TargetShieldFillAmount, 0.001f, "护盾消耗归零后目标比例应为 0。");
+            Assert.IsFalse(rig.Controller.IsShieldOverlayVisible, "护盾归零后蓝色遮罩应隐藏。");
+        }
+
+        [UnityTest]
         public IEnumerator SampleScene_HudSetupAndCjkGlyphs_AreValid()
         {
 #if UNITY_EDITOR
@@ -431,7 +464,7 @@ namespace Game.Tests.PlayMode
             Assert.IsNotNull(playerPrefab.GetComponent<PlayerExperience>(), "Player.prefab 应包含 PlayerExperience。");
 
             var loadOp = UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(
-                SampleScenePath,
+                RunScenePath,
                 new LoadSceneParameters(LoadSceneMode.Additive));
             while (loadOp != null && !loadOp.isDone)
             {
@@ -439,26 +472,56 @@ namespace Game.Tests.PlayMode
             }
 
             yield return null;
-            Scene sampleScene = SceneManager.GetSceneByPath(SampleScenePath);
-            Assert.IsTrue(sampleScene.IsValid() && sampleScene.isLoaded, "应成功加载 SampleScene。");
+            Scene runScene = SceneManager.GetSceneByPath(RunScenePath);
+            Assert.IsTrue(runScene.IsValid() && runScene.isLoaded, "应成功加载 Run.unity。");
 
             PlayerHudController hud = null;
-            foreach (var root in sampleScene.GetRootGameObjects())
+            TMP_Text healthValueText = null;
+            Transform healthBarContainer = null;
+            foreach (var root in runScene.GetRootGameObjects())
             {
-                hud = root.GetComponentInChildren<PlayerHudController>(true);
-                if (hud != null)
+                if (hud == null)
                 {
-                    break;
+                    hud = root.GetComponentInChildren<PlayerHudController>(true);
+                }
+
+                if (root.name == "Canvas")
+                {
+                    Transform t = root.transform.Find("GameplayHUD/TopLeftStatusPanel/HealthValueText");
+                    if (t != null)
+                    {
+                        healthValueText = t.GetComponent<TMP_Text>();
+                    }
+
+                    healthBarContainer = root.transform.Find("GameplayHUD/TopLeftStatusPanel/HealthBarContainer");
                 }
             }
 
-            Assert.IsNotNull(hud, "SampleScene 的 Canvas 下应存在 GameplayHUD 与 PlayerHudController。");
-            Assert.IsNotNull(hud.BoundPlayer, "SampleScene 中 HUD 应已自动绑定玩家。");
-            Assert.AreEqual("12 / ∞", hud.DisplayedAmmoPlainText, "SampleScene 初始子弹显示应为 12 / ∞。");
-            Assert.AreEqual("100 / 100", hud.DisplayedHealthText, "SampleScene 初始血量显示应为 100 / 100。");
-            Assert.AreEqual("等级 1", hud.DisplayedLevelText, "SampleScene 初始等级显示应为 等级 1。");
+            Assert.IsNotNull(hud, "Run.unity 的 Canvas 下应存在 GameplayHUD 与 PlayerHudController。");
+            Assert.IsNotNull(healthValueText, "Run.unity 应存在 HealthValueText 节点。");
+            Assert.IsTrue(healthValueText.richText, "Run.unity 中 HealthValueText 的 richText 必须为 true。");
+            Assert.IsNotNull(healthBarContainer, "Run.unity 应存在 HealthBarContainer 节点。");
 
-            var unloadOp = SceneManager.UnloadSceneAsync(sampleScene);
+            Transform healthFillTf = healthBarContainer.Find("HealthFill");
+            Transform shieldOverlayTf = healthBarContainer.Find("HealthShieldOverlay");
+            Transform healthFrameTf = healthBarContainer.Find("HealthBarFrame");
+            Assert.IsNotNull(healthFillTf, "HealthBarContainer 下应存在 HealthFill。");
+            Assert.IsNotNull(shieldOverlayTf, "HealthBarContainer 下应存在 HealthShieldOverlay。");
+            Assert.IsNotNull(healthFrameTf, "HealthBarContainer 下应存在 HealthBarFrame。");
+            Assert.Greater(shieldOverlayTf.GetSiblingIndex(), healthFillTf.GetSiblingIndex(), "HealthShieldOverlay 应位于 HealthFill 之后。");
+            Assert.Less(shieldOverlayTf.GetSiblingIndex(), healthFrameTf.GetSiblingIndex(), "HealthShieldOverlay 应位于 HealthBarFrame 之前。");
+
+            var shieldImg = shieldOverlayTf.GetComponent<Image>();
+            Assert.IsNotNull(shieldImg, "HealthShieldOverlay 应挂载 Image 组件。");
+            Assert.AreEqual(Image.Type.Filled, shieldImg.type, "HealthShieldOverlay 应为 Filled 类型。");
+            Assert.IsFalse(hud.IsShieldOverlayVisible, "Run.unity 初始无护盾时遮罩应隐藏。");
+
+            Assert.IsNotNull(hud.BoundPlayer, "Run.unity 中 HUD 应已自动绑定玩家。");
+            Assert.AreEqual("12 / ∞", hud.DisplayedAmmoPlainText, "Run.unity 初始子弹显示应为 12 / ∞。");
+            Assert.AreEqual("100 / 100", hud.DisplayedHealthText, "Run.unity 初始血量显示应为 100 / 100。");
+            Assert.AreEqual("等级 1", hud.DisplayedLevelText, "Run.unity 初始等级显示应为 等级 1。");
+
+            var unloadOp = SceneManager.UnloadSceneAsync(runScene);
             while (unloadOp != null && !unloadOp.isDone)
             {
                 yield return null;

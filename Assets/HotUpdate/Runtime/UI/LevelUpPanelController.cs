@@ -1,5 +1,6 @@
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
@@ -37,24 +38,61 @@ namespace Game.HotUpdate
         [Header("卡片槽位（长度 3）")]
         [SerializeField] private UpgradeCardView[] _cardViews = new UpgradeCardView[3];
 
+        private const string HintLockedText = "升级展开中，请稍候...";
+        private const string HintWaitingReleaseText = "松开鼠标左键后即可选择";
+        private const string HintReadyText = "点击卡片或按  [1] [2] [3]  选择   ·   按  [R]  刷新选项";
+
+        private const int HintStateNone = 0;
+        private const int HintStateLocked = 1;
+        private const int HintStateWaitingRelease = 2;
+        private const int HintStateReady = 3;
+
         [Header("交互与动效参数（unscaled）")]
-        [SerializeField, Min(0f)] private float _inputLockDuration = 0.15f;
-        [SerializeField, Min(0.05f)] private float _entranceDuration = 0.18f;
-        [SerializeField, Range(0.8f, 1f)] private float _entranceStartScale = 0.94f;
-        [SerializeField, Min(0f)] private float _selectionFeedbackDuration = 0.10f;
+        [SerializeField, Min(0f)] private float _inputLockDuration = 0.72f;
+        [SerializeField, Min(0f)] private float _refreshInputLockDuration = 0.40f;
+        [SerializeField, Min(0.05f)] private float _entranceDuration = 0.24f;
+        [SerializeField, Range(0.8f, 1f)] private float _entranceStartScale = 0.90f;
+        [SerializeField, Min(0f)] private float _selectionFeedbackDuration = 0.14f;
+        [SerializeField, Min(0f)] private float _cardRevealDelay = 0.14f;
+        [SerializeField, Min(0f)] private float _cardRevealStagger = 0.11f;
+        [SerializeField, Min(0.05f)] private float _cardRevealDuration = 0.24f;
+        [SerializeField] private float _cardRevealOffsetY = -52f;
+        [SerializeField, Range(0.5f, 1f)] private float _cardRevealStartScale = 0.84f;
+        [SerializeField, Min(0f)] private float _refreshCardRevealDelay = 0.02f;
+        [SerializeField, Min(0f)] private float _refreshCardRevealStagger = 0.08f;
+        [SerializeField, Min(0.05f)] private float _refreshCardRevealDuration = 0.20f;
 
         private bool _isOpen;
         private bool _isLocked;
+        private bool _isInteractionReady;
         private bool _isWaitingSelectionFeedback;
+        private bool? _mouseHeldOverride;
         private int _activeCardCount;
         private int _rerollCharges;
         private int _pendingSelectedIndex = -1;
+        private int _hintDisplayState = HintStateNone;
+        private float _activeInputLockDuration = 0.72f;
         private float _openElapsed;
         private float _entranceElapsed;
         private float _selectionFeedbackTimer;
 
         /// <summary>面板当前是否处于显示状态。</summary>
         public bool IsOpen => _isOpen;
+
+        /// <summary>面板是否已结束入场锁定并等待鼠标左键松开，当前可以接受选择。</summary>
+        public bool IsInteractionReady => _isOpen && !_isLocked && _isInteractionReady;
+
+        /// <summary>入场锁定时间已过但玩家仍按住鼠标左键（释放守卫生效中）。</summary>
+        public bool IsWaitingMouseRelease => _isOpen && !_isLocked && !_isInteractionReady && _openElapsed >= _activeInputLockDuration && IsPrimaryFireButtonHeld();
+
+        /// <summary>当前生效的输入锁定时长（打开或刷新）。</summary>
+        public float ActiveInputLockDuration => _activeInputLockDuration;
+
+        /// <summary>供 PlayMode 测试模拟鼠标左键按住/松开状态（传 null 恢复真实输入）。</summary>
+        public void SetMouseHeldOverrideForTesting(bool? isHeld)
+        {
+            _mouseHeldOverride = isHeld;
+        }
 
         private void Awake()
         {
@@ -137,10 +175,32 @@ namespace Game.HotUpdate
                 return;
             }
 
-            if (!_isLocked && _openElapsed >= _inputLockDuration)
+            if (_isLocked)
             {
-                CheckKeyboardQuickSelect();
+                return;
             }
+
+            if (!_isInteractionReady)
+            {
+                if (_openElapsed >= _activeInputLockDuration)
+                {
+                    if (IsPrimaryFireButtonHeld())
+                    {
+                        UpdateHintVisual(HintStateWaitingRelease);
+                    }
+                    else
+                    {
+                        UnlockInteraction();
+                    }
+                }
+                else
+                {
+                    UpdateHintVisual(HintStateLocked);
+                }
+                return;
+            }
+
+            CheckKeyboardQuickSelect();
         }
 
         /// <summary>
@@ -158,10 +218,15 @@ namespace Game.HotUpdate
         {
             _isOpen = true;
             _isLocked = false;
+            _isInteractionReady = false;
             _isWaitingSelectionFeedback = false;
             _pendingSelectedIndex = -1;
+            _activeInputLockDuration = _inputLockDuration;
             _openElapsed = 0f;
             _entranceElapsed = 0f;
+            _hintDisplayState = HintStateNone;
+
+            ClearEventSystemSelection();
 
             if (_panelCanvas != null)
             {
@@ -171,7 +236,7 @@ namespace Game.HotUpdate
             if (_canvasGroup != null)
             {
                 _canvasGroup.alpha = 0f;
-                _canvasGroup.interactable = true;
+                _canvasGroup.interactable = false;
                 _canvasGroup.blocksRaycasts = true;
             }
 
@@ -180,7 +245,8 @@ namespace Game.HotUpdate
                 _contentRoot.localScale = new Vector3(_entranceStartScale, _entranceStartScale, 1f);
             }
 
-            BindChoices(choices, choiceCount, currentLevel, pendingIndex, pendingTotal, currentStacks, rerollCharges, synergyCues);
+            BindChoices(choices, choiceCount, currentLevel, pendingIndex, pendingTotal, currentStacks, rerollCharges, synergyCues, isRefresh: false);
+            UpdateHintVisual(HintStateLocked);
         }
 
         /// <summary>
@@ -197,14 +263,21 @@ namespace Game.HotUpdate
             string[] synergyCues = null)
         {
             _isLocked = false;
+            _isInteractionReady = false;
             _isWaitingSelectionFeedback = false;
             _pendingSelectedIndex = -1;
+            _activeInputLockDuration = _refreshInputLockDuration;
             _openElapsed = 0f;
             _entranceElapsed = _entranceDuration;
+            _hintDisplayState = HintStateNone;
+
+            ClearEventSystemSelection();
 
             if (_canvasGroup != null)
             {
                 _canvasGroup.alpha = 1f;
+                _canvasGroup.interactable = false;
+                _canvasGroup.blocksRaycasts = true;
             }
 
             if (_contentRoot != null)
@@ -212,7 +285,8 @@ namespace Game.HotUpdate
                 _contentRoot.localScale = Vector3.one;
             }
 
-            BindChoices(choices, choiceCount, currentLevel, pendingIndex, pendingTotal, currentStacks, rerollCharges, synergyCues);
+            BindChoices(choices, choiceCount, currentLevel, pendingIndex, pendingTotal, currentStacks, rerollCharges, synergyCues, isRefresh: true);
+            UpdateHintVisual(HintStateLocked);
         }
 
         /// <summary>
@@ -220,7 +294,7 @@ namespace Game.HotUpdate
         /// </summary>
         public void RequestReroll()
         {
-            if (!_isOpen || _isLocked || _isWaitingSelectionFeedback || _openElapsed < _inputLockDuration || _rerollCharges <= 0)
+            if (!_isOpen || _isLocked || _isWaitingSelectionFeedback || !_isInteractionReady || _rerollCharges <= 0)
             {
                 return;
             }
@@ -235,8 +309,11 @@ namespace Game.HotUpdate
         {
             _isOpen = false;
             _isLocked = true;
+            _isInteractionReady = false;
             _isWaitingSelectionFeedback = false;
             _pendingSelectedIndex = -1;
+            _hintDisplayState = HintStateNone;
+            ClearEventSystemSelection();
             ApplyHiddenStateImmediate();
         }
 
@@ -245,7 +322,7 @@ namespace Game.HotUpdate
         /// </summary>
         public void SelectCard(int cardIndex)
         {
-            if (!_isOpen || _isLocked || _openElapsed < _inputLockDuration)
+            if (!_isOpen || _isLocked || !_isInteractionReady)
             {
                 return;
             }
@@ -256,7 +333,19 @@ namespace Game.HotUpdate
             }
 
             _isLocked = true;
+            _isInteractionReady = false;
             _pendingSelectedIndex = cardIndex;
+            ClearEventSystemSelection();
+
+            if (_canvasGroup != null)
+            {
+                _canvasGroup.interactable = false;
+            }
+
+            if (_rerollButton != null)
+            {
+                _rerollButton.interactable = false;
+            }
 
             if (_selectionFeedbackDuration > 0.001f && _cardViews != null)
             {
@@ -284,7 +373,8 @@ namespace Game.HotUpdate
             int pendingTotal,
             int[] currentStacks,
             int rerollCharges,
-            string[] synergyCues)
+            string[] synergyCues,
+            bool isRefresh)
         {
             _activeCardCount = Mathf.Max(0, choiceCount);
             _rerollCharges = Mathf.Max(0, rerollCharges);
@@ -301,17 +391,17 @@ namespace Game.HotUpdate
                     : $"Lv.{currentLevel}";
             }
 
-            if (_hintText != null)
-            {
-                _hintText.text = "点击卡片或按  [1] [2] [3]  选择   ·   按  [R]  刷新选项";
-            }
-
             UpdateRerollButtonVisual();
 
             if (_cardViews == null)
             {
                 return;
             }
+
+            float baseDelay = isRefresh ? _refreshCardRevealDelay : _cardRevealDelay;
+            float stagger = isRefresh ? _refreshCardRevealStagger : _cardRevealStagger;
+            float duration = isRefresh ? _refreshCardRevealDuration : _cardRevealDuration;
+            float offsetY = isRefresh ? _cardRevealOffsetY * 0.7f : _cardRevealOffsetY;
 
             for (int i = 0; i < _cardViews.Length; i++)
             {
@@ -326,6 +416,7 @@ namespace Game.HotUpdate
                     int stack = currentStacks != null && i < currentStacks.Length ? currentStacks[i] : 0;
                     string cue = synergyCues != null && i < synergyCues.Length ? synergyCues[i] : null;
                     view.Bind(i, choices[i], stack, null, cue);
+                    view.PrepareForReveal(baseDelay + i * stagger, duration, offsetY, _cardRevealStartScale);
                 }
                 else
                 {
@@ -334,12 +425,89 @@ namespace Game.HotUpdate
             }
         }
 
+        private void UnlockInteraction()
+        {
+            _isInteractionReady = true;
+            ClearEventSystemSelection();
+
+            if (_canvasGroup != null)
+            {
+                _canvasGroup.interactable = true;
+                _canvasGroup.blocksRaycasts = true;
+            }
+
+            if (_cardViews != null)
+            {
+                for (int i = 0; i < _activeCardCount && i < _cardViews.Length; i++)
+                {
+                    UpgradeCardView view = _cardViews[i];
+                    if (view != null && view.gameObject.activeSelf)
+                    {
+                        view.SetInteractive(true);
+                        view.PlayUnlockPulse();
+                    }
+                }
+            }
+
+            UpdateRerollButtonVisual();
+            UpdateHintVisual(HintStateReady);
+        }
+
+        private void UpdateHintVisual(int targetState)
+        {
+            if (_hintDisplayState == targetState)
+            {
+                return;
+            }
+
+            _hintDisplayState = targetState;
+            if (_hintText == null)
+            {
+                return;
+            }
+
+            switch (targetState)
+            {
+                case HintStateLocked:
+                    _hintText.text = HintLockedText;
+                    _hintText.color = SciFiMenuStyle.MutedColor;
+                    break;
+                case HintStateWaitingRelease:
+                    _hintText.text = HintWaitingReleaseText;
+                    _hintText.color = SciFiMenuStyle.AccentGold;
+                    break;
+                case HintStateReady:
+                    _hintText.text = HintReadyText;
+                    _hintText.color = SciFiMenuStyle.LabelColor;
+                    break;
+            }
+        }
+
+        private bool IsPrimaryFireButtonHeld()
+        {
+            if (_mouseHeldOverride.HasValue)
+            {
+                return _mouseHeldOverride.Value;
+            }
+
+            return Mouse.current != null &&
+                   (Mouse.current.leftButton.isPressed || Mouse.current.leftButton.wasReleasedThisFrame);
+        }
+
+        private static void ClearEventSystemSelection()
+        {
+            if (EventSystem.current != null)
+            {
+                EventSystem.current.SetSelectedGameObject(null);
+            }
+        }
+
         private void UpdateRerollButtonVisual()
         {
             bool canReroll = _rerollCharges > 0;
             if (_rerollButton != null)
             {
-                _rerollButton.interactable = canReroll;
+                _rerollButton.interactable = _isInteractionReady && canReroll;
             }
 
             if (_rerollButtonText != null)

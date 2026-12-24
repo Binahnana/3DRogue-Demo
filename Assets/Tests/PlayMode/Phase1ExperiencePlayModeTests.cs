@@ -608,6 +608,88 @@ namespace Game.Tests.PlayMode
             Assert.AreEqual(3, levelUpFlow.RerollCharges, "推进至第 2 波后免费刷新次数应 +1 回到 3。");
         }
 
+        [UnityTest]
+        public IEnumerator LevelUpPanel_HasStagedReveal_AndBlocksMisclicksUntilTimerAndMouseRelease()
+        {
+            LevelUpPanelController panel = LevelUpPanelFactory.CreateOrFind();
+            Assert.IsNotNull(panel, "应成功创建 LevelUpPanelController。");
+            CanvasGroup canvasGroup = panel.GetComponent<CanvasGroup>();
+            Assert.IsNotNull(canvasGroup, "LevelUpPanel 应包含 CanvasGroup。");
+
+            var choices = new UpgradeDefinition[3];
+            for (int i = 0; i < 3; i++)
+            {
+                choices[i] = DefaultUpgradeTable.All[i];
+            }
+            var stacks = new[] { 0, 0, 0 };
+
+            int selectedIndex = -1;
+            int rerollCount = 0;
+            panel.OnCardSelected += idx => selectedIndex = idx;
+            panel.OnRerollRequested += () => rerollCount++;
+
+            try
+            {
+                panel.Show(choices, 3, currentLevel: 2, pendingIndex: 1, pendingTotal: 1, currentStacks: stacks, rerollCharges: 2);
+
+                Assert.IsTrue(panel.IsOpen, "Show 后面板应处于打开状态。");
+                Assert.IsFalse(panel.IsInteractionReady, "刚打开面板时不应立即允许交互。");
+                Assert.IsFalse(canvasGroup.interactable, "入场期间 CanvasGroup.interactable 应为 false。");
+                Assert.IsTrue(canvasGroup.blocksRaycasts, "入场期间 CanvasGroup.blocksRaycasts 应为 true 以吞掉误触点击。");
+
+                panel.SelectCard(0);
+                panel.RequestReroll();
+                Assert.AreEqual(-1, selectedIndex, "入场锁定期间 SelectCard(0) 不应触发选中。");
+                Assert.AreEqual(0, rerollCount, "入场锁定期间 RequestReroll 不应触发刷新。");
+
+                // 模拟开枪按住左键
+                panel.SetMouseHeldOverrideForTesting(true);
+                yield return new WaitForSecondsRealtime(panel.ActiveInputLockDuration + 0.08f);
+                yield return null;
+
+                Assert.IsFalse(panel.IsInteractionReady, "按住鼠标左键时即使锁定时长已过也不应解锁交互。");
+                Assert.IsTrue(panel.IsWaitingMouseRelease, "此时 IsWaitingMouseRelease 应为 true。");
+
+                panel.SelectCard(0);
+                panel.RequestReroll();
+                Assert.AreEqual(-1, selectedIndex, "等待松开左键期间 SelectCard(0) 仍应被拦截。");
+                Assert.AreEqual(0, rerollCount, "等待松开左键期间 RequestReroll 仍应被拦截。");
+
+                // 模拟松开左键
+                panel.SetMouseHeldOverrideForTesting(false);
+                yield return null;
+
+                Assert.IsTrue(panel.IsInteractionReady, "松开左键后下一帧应解锁交互。");
+                Assert.IsTrue(canvasGroup.interactable, "解锁后 CanvasGroup.interactable 应为 true。");
+
+                // 验证刷新选项会重新进入短暂防误触锁
+                panel.RefreshChoices(choices, 3, currentLevel: 2, pendingIndex: 1, pendingTotal: 1, currentStacks: stacks, rerollCharges: 1);
+                Assert.IsFalse(panel.IsInteractionReady, "RefreshChoices 后应重新进入防误触锁。");
+                Assert.IsFalse(canvasGroup.interactable, "RefreshChoices 锁定期 CanvasGroup.interactable 应为 false。");
+
+                panel.SelectCard(0);
+                Assert.AreEqual(-1, selectedIndex, "RefreshChoices 锁定期 SelectCard(0) 不应生效。");
+
+                yield return new WaitForSecondsRealtime(panel.ActiveInputLockDuration + 0.08f);
+                yield return null;
+                Assert.IsTrue(panel.IsInteractionReady, "刷新锁结束且鼠标未按住时应恢复可交互。");
+
+                panel.SelectCard(1);
+                float waited = 0f;
+                while (selectedIndex == -1 && waited < 1f)
+                {
+                    waited += Time.unscaledDeltaTime;
+                    yield return null;
+                }
+
+                Assert.AreEqual(1, selectedIndex, "选中反馈结束后 OnCardSelected 应收到索引 1。");
+            }
+            finally
+            {
+                panel.SetMouseHeldOverrideForTesting(null);
+            }
+        }
+
         [Test]
         public void NewUiCopy_AllCharactersExistInTmpFontFallback()
         {
@@ -615,7 +697,7 @@ namespace Game.Tests.PlayMode
             var libFont = UnityEditor.AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(LiberationFontPath);
             Assert.IsNotNull(libFont, $"未找到主字体: {LiberationFontPath}");
 
-            const string requiredChars = "作战胜利终焉战将博尔欣狂暴阶段高危预警构筑觉醒当前战斗属性刷新选项已用尽护盾抵御尸潮换弹暂停联动路线前置齐备开放剩余入池满";
+            const string requiredChars = "作战胜利终焉战将博尔欣狂暴阶段高危预警构筑觉醒当前战斗属性刷新选项已用尽护盾抵御尸潮换弹暂停联动路线前置齐备开放剩余入池满升级展开中，请稍候松开鼠标左键后即可选择";
             for (int i = 0; i < requiredChars.Length; i++)
             {
                 char c = requiredChars[i];

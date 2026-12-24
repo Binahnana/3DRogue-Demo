@@ -38,6 +38,7 @@ namespace Game.HotUpdate
         [SerializeField, Min(0f)] private float _eliteRadiusOffset = 2f;
         [SerializeField, Min(0f)] private float _bossRadiusOffset = 4f;
         [SerializeField] private string _normalEnemyId = "Zombie";
+        [SerializeField] private string[] _normalEnemyVariantIds;
         [SerializeField] private string _eliteEnemyId = "ZombiePlus";
         [SerializeField] private string _bossEnemyId = "Boss";
 
@@ -113,6 +114,9 @@ namespace Game.HotUpdate
 
         /// <summary>当前波次配置只读列表。</summary>
         public IReadOnlyList<WaveConfig> Waves => _waves;
+
+        /// <summary>可选的普通怪变体 ID 列表（留空时回退至默认普通怪 ID）。</summary>
+        public IReadOnlyList<string> NormalEnemyVariantIds => _normalEnemyVariantIds;
 
         /// <summary>底层对象池刷怪控制器。</summary>
         public EnemySpawner EnemySpawner => _enemySpawner;
@@ -407,7 +411,7 @@ namespace Game.HotUpdate
                         }
 
                         _enemySpawner.SpawnById(
-                            _normalEnemyId,
+                            ResolveNormalEnemyId(),
                             _spawnRadius,
                             hpMultiplier: wave.hpMultiplier,
                             speedMultiplier: wave.speedMultiplier,
@@ -633,6 +637,43 @@ namespace Game.HotUpdate
             }
 
             OnBossDefeated?.Invoke(defeatedTracker, _currentWave);
+        }
+
+        private string ResolveNormalEnemyId()
+        {
+            if (_normalEnemyVariantIds != null && _normalEnemyVariantIds.Length > 0 && _enemySpawner != null)
+            {
+                int readyCount = 0;
+                for (int i = 0; i < _normalEnemyVariantIds.Length; i++)
+                {
+                    string id = _normalEnemyVariantIds[i];
+                    if (!string.IsNullOrEmpty(id) && _enemySpawner.HasReadyEntry(id))
+                    {
+                        readyCount++;
+                    }
+                }
+
+                if (readyCount > 0)
+                {
+                    int targetIndex = Random.Range(0, readyCount);
+                    int current = 0;
+                    for (int i = 0; i < _normalEnemyVariantIds.Length; i++)
+                    {
+                        string id = _normalEnemyVariantIds[i];
+                        if (!string.IsNullOrEmpty(id) && _enemySpawner.HasReadyEntry(id))
+                        {
+                            if (current == targetIndex)
+                            {
+                                return id;
+                            }
+
+                            current++;
+                        }
+                    }
+                }
+            }
+
+            return _normalEnemyId;
         }
 
         private string ResolveEliteEnemyId()

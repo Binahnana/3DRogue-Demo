@@ -25,6 +25,7 @@ namespace Game.HotUpdate
         [Header("左上角：血量与经验")]
         [SerializeField] private UnityEngine.UI.Image _healthFillImage;
         [SerializeField] private UnityEngine.UI.Image _healthDamageTrailImage;
+        [SerializeField] private UnityEngine.UI.Image _healthShieldFillImage;
         [SerializeField] private TMPro.TMP_Text _healthValueText;
         [SerializeField] private UnityEngine.UI.Image _expFillImage;
         [SerializeField] private TMPro.TMP_Text _levelText;
@@ -41,11 +42,15 @@ namespace Game.HotUpdate
         [SerializeField] private Color _healthBarColor = Color.white;                                      // 保留绯红蜂窝预渲染贴图本色
         [SerializeField] private Color _healthLowColor = new Color(1.000f, 0.500f, 0.560f, 1f);          // 低血量警示闪烁
         [SerializeField] private Color _healthTrailColor = new Color(1.000f, 0.820f, 0.400f, 1f);        // #FFD166
+        [SerializeField] private Color _healthShieldColor = new Color(0.100f, 0.680f, 1.000f, 0.72f);    // 护盾蓝色半透明遮罩
         [SerializeField, Range(0.05f, 0.6f)] private float _lowHealthThreshold = 0.30f;
         [SerializeField, Min(0.1f)] private float _healthFillLerpSpeed = 12f;
         [SerializeField, Min(0f)] private float _healthTrailDelay = 0.22f;
         [SerializeField, Min(0.1f)] private float _healthTrailLerpSpeed = 3.2f;
         [SerializeField, Min(0.1f)] private float _lowHealthPulseSpeed = 7.5f;
+        [SerializeField, Min(0.1f)] private float _shieldFillLerpSpeed = 14f;
+        [SerializeField, Min(0.1f)] private float _shieldPulseSpeed = 3.2f;
+        [SerializeField, Range(0f, 0.3f)] private float _shieldPulseAlphaAmplitude = 0.10f;
 
         [SerializeField] private Color _expBarColor = Color.white;                                         // 保留青色斜纹预渲染贴图本色
         [SerializeField] private Color _expLevelUpFlashColor = new Color(1.000f, 0.900f, 0.380f, 1f);    // 升级亮金闪烁
@@ -64,6 +69,8 @@ namespace Game.HotUpdate
         private float _displayedHealthFill = 1f;
         private float _trailHealthFill = 1f;
         private float _trailDelayTimer;
+        private float _targetShieldFill;
+        private float _displayedShieldFill;
         private float _targetExpFill;
         private float _displayedExpFill;
         private float _levelUpFlashTimer;
@@ -75,7 +82,6 @@ namespace Game.HotUpdate
         // 文本缓存（仅变化时重生成字符串，保证 Update 零分配）
         private int _lastDisplayedHealth = int.MinValue;
         private int _lastDisplayedMaxHealth = int.MinValue;
-        private int _lastDisplayedShield = int.MinValue;
         private int _lastDisplayedLevel = int.MinValue;
         private int _lastDisplayedExp = int.MinValue;
         private int _lastDisplayedExpToNext = int.MinValue;
@@ -128,6 +134,15 @@ namespace Game.HotUpdate
         /// <summary>当前残影血条填充值（0~1）。</summary>
         public float HealthTrailFillAmount => _healthDamageTrailImage != null ? _healthDamageTrailImage.fillAmount : _trailHealthFill;
 
+        /// <summary>当前护盾遮罩填充值（0~1）。</summary>
+        public float ShieldFillAmount => _healthShieldFillImage != null ? _healthShieldFillImage.fillAmount : _displayedShieldFill;
+
+        /// <summary>当前护盾遮罩目标填充值（0~1）。</summary>
+        public float TargetShieldFillAmount => _targetShieldFill;
+
+        /// <summary>当前护盾蓝色遮罩是否可见。</summary>
+        public bool IsShieldOverlayVisible => _healthShieldFillImage != null && _healthShieldFillImage.enabled && _healthShieldFillImage.gameObject.activeInHierarchy && _displayedShieldFill > 0.0001f;
+
         /// <summary>当前经验条填充值（0~1）。</summary>
         public float ExpFillAmount => _expFillImage != null ? _expFillImage.fillAmount : _displayedExpFill;
 
@@ -136,7 +151,9 @@ namespace Game.HotUpdate
 
         private void Awake()
         {
+            EnsureShieldOverlayImage();
             DisableAllRaycastTargets();
+            EnsureRichTextEnabled();
             ApplyStaticColors();
             SetReloadBarVisible(false, 0f);
         }
@@ -239,6 +256,7 @@ namespace Game.HotUpdate
                 _boundWeapon.OnReloadCanceled += HandleReloadCanceled;
             }
 
+            EnsureRichTextEnabled();
             RefreshAll(force: true, snapBars: true);
         }
 
@@ -259,10 +277,12 @@ namespace Game.HotUpdate
             UnityEngine.UI.Image reloadFillImage = null,
             float? healthTrailDelay = null,
             float? healthFillLerpSpeed = null,
-            float? healthTrailLerpSpeed = null)
+            float? healthTrailLerpSpeed = null,
+            UnityEngine.UI.Image healthShieldFillImage = null)
         {
             if (healthFillImage != null) _healthFillImage = healthFillImage;
             if (healthDamageTrailImage != null) _healthDamageTrailImage = healthDamageTrailImage;
+            if (healthShieldFillImage != null) _healthShieldFillImage = healthShieldFillImage;
             if (healthValueText != null) _healthValueText = healthValueText;
             if (expFillImage != null) _expFillImage = expFillImage;
             if (levelText != null) _levelText = levelText;
@@ -277,7 +297,9 @@ namespace Game.HotUpdate
             if (healthFillLerpSpeed.HasValue) _healthFillLerpSpeed = Mathf.Max(0.1f, healthFillLerpSpeed.Value);
             if (healthTrailLerpSpeed.HasValue) _healthTrailLerpSpeed = Mathf.Max(0.1f, healthTrailLerpSpeed.Value);
 
+            EnsureShieldOverlayImage();
             DisableAllRaycastTargets();
+            EnsureRichTextEnabled();
             ApplyStaticColors();
             RefreshAll(force: true, snapBars: true);
         }
@@ -552,34 +574,37 @@ namespace Game.HotUpdate
                 _healthDamageTrailImage.fillAmount = _trailHealthFill;
             }
 
+            float shieldRatio = 0f;
+            if (currentHealth > 0f && _boundHealth != null && _boundHealth.CurrentShield > 0.0001f)
+            {
+                shieldRatio = Mathf.Clamp01(_boundHealth.CurrentShield / Mathf.Max(1f, _boundHealth.MaxShield));
+            }
+
+            _targetShieldFill = shieldRatio;
+            if (snapBars)
+            {
+                _displayedShieldFill = shieldRatio;
+            }
+
+            if (_healthShieldFillImage != null)
+            {
+                _healthShieldFillImage.fillAmount = _displayedShieldFill;
+                _healthShieldFillImage.enabled = _displayedShieldFill > 0.0001f || _targetShieldFill > 0.0001f;
+            }
+
             int maxInt = Mathf.Max(1, Mathf.RoundToInt(safeMax));
             int curInt = currentHealth <= 0f ? 0 : Mathf.Min(maxInt, Mathf.CeilToInt(currentHealth));
-            int shieldInt = (currentHealth > 0f && _boundHealth != null && _boundHealth.CurrentShield > 0.0001f)
-                ? Mathf.CeilToInt(_boundHealth.CurrentShield)
-                : 0;
 
-            if (forceText || curInt != _lastDisplayedHealth || maxInt != _lastDisplayedMaxHealth || shieldInt != _lastDisplayedShield)
+            if (forceText || curInt != _lastDisplayedHealth || maxInt != _lastDisplayedMaxHealth)
             {
                 _lastDisplayedHealth = curInt;
                 _lastDisplayedMaxHealth = maxInt;
-                _lastDisplayedShield = shieldInt;
 
                 string plainHealth = FormatHealthText(currentHealth, safeMax);
-                if (shieldInt > 0)
+                _displayedHealthPlainText = plainHealth;
+                if (_healthValueText != null)
                 {
-                    _displayedHealthPlainText = $"{plainHealth} +{shieldInt}";
-                    if (_healthValueText != null)
-                    {
-                        _healthValueText.text = $"{plainHealth}  <color=#38BDF8>+{shieldInt}</color>";
-                    }
-                }
-                else
-                {
-                    _displayedHealthPlainText = plainHealth;
-                    if (_healthValueText != null)
-                    {
-                        _healthValueText.text = plainHealth;
-                    }
+                    _healthValueText.text = plainHealth;
                 }
             }
         }
@@ -644,6 +669,7 @@ namespace Game.HotUpdate
 
                 if (_ammoText != null)
                 {
+                    _ammoText.richText = true;
                     string countColor = cur <= _lowAmmoThreshold ? LowAmmoColorHex : NormalAmmoColorHex;
                     string tail = infiniteReserve ? "∞" : res.ToString();
                     _ammoText.text = $"<color={countColor}>{cur}</color> <size=72%><color={AmmoSlashColorHex}>/ {tail}</color></size>";
@@ -711,6 +737,32 @@ namespace Game.HotUpdate
                     _healthFillImage.color = _healthBarColor;
                 }
             }
+
+            if (!Mathf.Approximately(_displayedShieldFill, _targetShieldFill))
+            {
+                _displayedShieldFill = Mathf.MoveTowards(_displayedShieldFill, _targetShieldFill, _shieldFillLerpSpeed * dt);
+                if (_healthShieldFillImage != null)
+                {
+                    _healthShieldFillImage.fillAmount = _displayedShieldFill;
+                }
+            }
+
+            if (_healthShieldFillImage != null)
+            {
+                bool shouldShowShield = _displayedShieldFill > 0.0001f || _targetShieldFill > 0.0001f;
+                if (_healthShieldFillImage.enabled != shouldShowShield)
+                {
+                    _healthShieldFillImage.enabled = shouldShowShield;
+                }
+
+                if (shouldShowShield)
+                {
+                    float alphaPulse = Mathf.Sin(Time.unscaledTime * _shieldPulseSpeed) * _shieldPulseAlphaAmplitude;
+                    Color shieldColor = _healthShieldColor;
+                    shieldColor.a = Mathf.Clamp01(_healthShieldColor.a + alphaPulse);
+                    _healthShieldFillImage.color = shieldColor;
+                }
+            }
         }
 
         private void UpdateExpVisuals(float dt)
@@ -770,10 +822,69 @@ namespace Game.HotUpdate
             }
         }
 
+        private void EnsureRichTextEnabled()
+        {
+            if (_healthValueText != null)
+            {
+                _healthValueText.richText = true;
+            }
+
+            if (_ammoText != null)
+            {
+                _ammoText.richText = true;
+            }
+        }
+
+        private void EnsureShieldOverlayImage()
+        {
+            if (_healthShieldFillImage != null || _healthFillImage == null)
+            {
+                return;
+            }
+
+            Transform parent = _healthFillImage.transform.parent;
+            if (parent == null)
+            {
+                return;
+            }
+
+            Transform existing = parent.Find("HealthShieldOverlay");
+            if (existing != null)
+            {
+                _healthShieldFillImage = existing.GetComponent<UnityEngine.UI.Image>();
+            }
+
+            if (_healthShieldFillImage == null)
+            {
+                var go = new GameObject("HealthShieldOverlay", typeof(RectTransform), typeof(CanvasRenderer), typeof(UnityEngine.UI.Image));
+                go.layer = _healthFillImage.gameObject.layer;
+                RectTransform rt = go.GetComponent<RectTransform>();
+                RectTransform fillRt = _healthFillImage.rectTransform;
+                rt.SetParent(parent, false);
+                rt.anchorMin = fillRt.anchorMin;
+                rt.anchorMax = fillRt.anchorMax;
+                rt.anchoredPosition = fillRt.anchoredPosition;
+                rt.sizeDelta = fillRt.sizeDelta;
+                rt.pivot = fillRt.pivot;
+                rt.localScale = Vector3.one;
+                rt.SetSiblingIndex(_healthFillImage.transform.GetSiblingIndex() + 1);
+
+                _healthShieldFillImage = go.GetComponent<UnityEngine.UI.Image>();
+                _healthShieldFillImage.sprite = _healthFillImage.sprite;
+                _healthShieldFillImage.type = UnityEngine.UI.Image.Type.Filled;
+                _healthShieldFillImage.fillMethod = UnityEngine.UI.Image.FillMethod.Horizontal;
+                _healthShieldFillImage.fillOrigin = (int)UnityEngine.UI.Image.OriginHorizontal.Left;
+                _healthShieldFillImage.fillAmount = 0f;
+                _healthShieldFillImage.raycastTarget = false;
+                _healthShieldFillImage.enabled = false;
+            }
+        }
+
         private void ApplyStaticColors()
         {
             if (_healthFillImage != null) _healthFillImage.color = _healthBarColor;
             if (_healthDamageTrailImage != null) _healthDamageTrailImage.color = _healthTrailColor;
+            if (_healthShieldFillImage != null) _healthShieldFillImage.color = _healthShieldColor;
             if (_expFillImage != null) _expFillImage.color = _expBarColor;
         }
 
@@ -781,6 +892,7 @@ namespace Game.HotUpdate
         {
             SetGraphicRaycastOff(_healthFillImage);
             SetGraphicRaycastOff(_healthDamageTrailImage);
+            SetGraphicRaycastOff(_healthShieldFillImage);
             SetGraphicRaycastOff(_healthValueText);
             SetGraphicRaycastOff(_expFillImage);
             SetGraphicRaycastOff(_levelText);
