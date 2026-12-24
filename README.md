@@ -172,7 +172,10 @@ flowchart LR
 4. **热更新构建工具**
    通过顶部菜单使用 `AoT/Editor/HotUpdateBuildTools.cs` 提供的快捷项：
    - `Tools/HotUpdate/1. 配置 HybridCLR 与 YooAsset 收集器`
+   - `HybridCLR/Generate/All`（生成最新 `link.xml`、`AOTGenericReferences.cs` 与裁剪 AOT DLL；完成后待域重载再执行下一步）
    - `Tools/HotUpdate/2. 编译热更 DLL 并拷贝到 HotUpdateDLL`
+   - `Tools/HotUpdate/3. 构建 YooAsset 内置资源包 (OfflinePlayMode)`（输出至 `Assets/StreamingAssets/yoo/`）
+   - 打包 Player 时以 `Assets/Scenes/BootScene.unity` 作为启动场景（`Startmenu` / `Run` 均从 `StreamingAssets/yoo/DefaultPackage` 热更加载）。
 
 > **提示**：修改 `Run.unity` 中的 `/Map` 障碍物布局后，请重新烘焙 `NavMeshSurface` 并保存至 `Assets/Scenes/SampleScene/NavMesh-Navigation.asset`。
 

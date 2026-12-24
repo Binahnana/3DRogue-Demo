@@ -7,6 +7,7 @@ using HybridCLR.Settings;
 using UnityEditor;
 using UnityEditorInternal;
 using UnityEngine;
+using YooAsset;
 using YooAsset.Editor;
 
 namespace Game.AoT.Editor
@@ -122,6 +123,75 @@ namespace Game.AoT.Editor
             catch (Exception ex)
             {
                 Debug.LogError($"[HotUpdateBuildTools] 编译或拷贝热更 DLL 失败: {ex}");
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// 使用 YooAsset 3.0.7 ScriptableBuildPipeline 构建 DefaultPackage 并拷贝至 StreamingAssets/yoo。
+        /// </summary>
+        [MenuItem("Tools/HotUpdate/3. 构建 YooAsset 内置资源包 (OfflinePlayMode)")]
+        public static void BuildYooAssetOfflinePackage()
+        {
+            BuildYooAssetOfflinePackage("v1.0");
+        }
+
+        /// <summary>
+        /// 使用指定版本号构建 YooAsset 内置资源包并拷贝至 StreamingAssets/yoo。
+        /// </summary>
+        public static void BuildYooAssetOfflinePackage(string packageVersion)
+        {
+            try
+            {
+                BuildTarget target = EditorUserBuildSettings.activeBuildTarget;
+                string version = string.IsNullOrWhiteSpace(packageVersion) ? "v1.0" : packageVersion;
+                string buildOutputRoot = BundleBuilderHelper.GetDefaultBuildOutputRoot();
+                string bundledFileRoot = BundleBuilderHelper.GetStreamingAssetsRoot();
+
+                var buildParameters = new ScriptableBuildParameters
+                {
+                    BuildOutputRoot = buildOutputRoot,
+                    BundledFileRoot = bundledFileRoot,
+                    BuildPipeline = EBuildPipeline.ScriptableBuildPipeline.ToString(),
+                    BuildBundleType = (int)EBundleType.AssetBundle,
+                    BuildTarget = target,
+                    PackageName = DefaultPackageName,
+                    PackageVersion = version,
+                    PackageNote = "OfflinePlayMode Builtin Package",
+                    ClearBuildCacheFiles = false,
+                    UseAssetDependencyDB = true,
+                    EnableAssetPathValidation = true,
+                    EnableSharePackRule = true,
+                    SingleReferencedPackAlone = false,
+                    VerifyBuildingResult = true,
+                    FileNameStyle = EFileNameStyle.HashName,
+                    BundledCopyOption = EBundledCopyOption.ClearAndCopyAll,
+                    BundledCopyParams = string.Empty,
+                    CompressOption = ECompressOption.LZ4,
+                    StripUnityVersion = false,
+                    DisableWriteTypeTree = false,
+                    IgnoreTypeTreeChanges = true,
+                    ReplaceAssetPathWithAddress = false,
+                    WriteLinkXML = true,
+                    BuiltinShadersBundleName = "default_shaders"
+                };
+
+                Debug.Log($"[HotUpdateBuildTools] 开始构建 YooAsset 包: {DefaultPackageName} ({version}), Target={target}...");
+                var pipeline = new YooAsset.Editor.ScriptableBuildPipeline();
+                BuildResult result = pipeline.Run(buildParameters, true);
+                if (!result.Success)
+                {
+                    string err = $"[HotUpdateBuildTools] YooAsset 构建失败: Task={result.FailedTask}, Error={result.ErrorInfo}\n{result.ErrorStack}";
+                    Debug.LogError(err);
+                    throw new Exception(err);
+                }
+
+                AssetDatabase.Refresh();
+                Debug.Log($"[HotUpdateBuildTools] YooAsset 内置包构建完成！输出目录: {result.OutputPackageDirectory}");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[HotUpdateBuildTools] 构建 YooAsset 内置包异常: {ex}");
                 throw;
             }
         }

@@ -399,6 +399,13 @@ namespace Game.HotUpdate
         {
             CloseMenu();
             Time.timeScale = 1f;
+
+            if (HotUpdateBootstrap.Instance != null && Game.AoT.ResourceCenter.IsLocationValid(HotUpdateEntry.GameplaySceneLocation))
+            {
+                HotUpdateBootstrap.Instance.EnterGameplayScene(HotUpdateEntry.GameplaySceneLocation);
+                return;
+            }
+
             Scene active = SceneManager.GetActiveScene();
             if (active.IsValid())
             {
