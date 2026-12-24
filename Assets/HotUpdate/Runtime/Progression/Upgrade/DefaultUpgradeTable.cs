@@ -402,7 +402,7 @@ namespace Game.HotUpdate
             new UpgradeDefinition(
                 id: UpgradeId.BulletStorm,
                 title: "弹幕风暴",
-                description: "<color=#FFD166>【觉醒：扇形散射 + 击杀续弹】</color>\n单次开火击杀敌人时返还 <color=#4ADE80>1</color> 发弹药，并使射速提升 <color=#4ADE80>30%</color>（持续 1.5s）。",
+                description: "单次开火击杀敌人时返还 <color=#4ADE80>1</color> 发弹药，并使射速提升 <color=#4ADE80>30%</color>（持续 1.5s）。",
                 category: UpgradeCategory.Special,
                 rarity: UpgradeRarity.Mythic,
                 maxStacks: 1,
@@ -416,7 +416,7 @@ namespace Game.HotUpdate
             new UpgradeDefinition(
                 id: UpgradeId.IronCounter,
                 title: "铁壁反击",
-                description: "<color=#FFD166>【觉醒：坚定装填 + 战术背心】</color>\n换弹期间减伤 <color=#4ADE80>40%</color>，换弹完成时向四周释放 <color=#4ADE80>4.5m</color> 冲击波击退并伤害敌人。",
+                description: "换弹期间减伤 <color=#4ADE80>40%</color>，换弹完成时向四周释放 <color=#4ADE80>4.5m</color> 冲击波击退并伤害敌人。",
                 category: UpgradeCategory.Survival,
                 rarity: UpgradeRarity.Mythic,
                 maxStacks: 1,
@@ -430,7 +430,7 @@ namespace Game.HotUpdate
             new UpgradeDefinition(
                 id: UpgradeId.TacticalSlide,
                 title: "战术滑步",
-                description: "<color=#FFD166>【觉醒：轻装疾行 + 敏捷装填】</color>\n开始换弹时爆发加速 <color=#4ADE80>45%</color>（持续 0.8s），并获得 <color=#4ADE80>0.4s</color> 无敌帧。",
+                description: "开始换弹时爆发加速 <color=#4ADE80>45%</color>（持续 0.8s），并获得 <color=#4ADE80>0.4s</color> 无敌帧。",
                 category: UpgradeCategory.Utility,
                 rarity: UpgradeRarity.Mythic,
                 maxStacks: 1,
@@ -444,7 +444,7 @@ namespace Game.HotUpdate
             new UpgradeDefinition(
                 id: UpgradeId.BloodOverdrive,
                 title: "血沸过载",
-                description: "<color=#FFD166>【觉醒：嗜血回收 + 扩容弹匣】</color>\n满血溢出治疗会转化为弹药伤害加成（最高 <color=#4ADE80>+50%</color>），持续至下次换弹完成。",
+                description: "满血溢出治疗会转化为弹药伤害加成（最高 <color=#4ADE80>+50%</color>），持续至下次换弹完成。",
                 category: UpgradeCategory.Weapon,
                 rarity: UpgradeRarity.Mythic,
                 maxStacks: 1,
@@ -458,7 +458,7 @@ namespace Game.HotUpdate
             new UpgradeDefinition(
                 id: UpgradeId.ThermalDetonation,
                 title: "烈焰剧爆",
-                description: "<color=#FFD166>【觉醒：燃烧弹头 + 高爆弹药】</color>\n击杀灼烧中的敌人时触发 <color=#4ADE80>4.0m</color> 火焰爆炸，造成 <color=#4ADE80>45</color> 点范围伤害并引燃周围敌人。",
+                description: "击杀灼烧中的敌人时触发 <color=#4ADE80>4.0m</color> 火焰爆炸，造成 <color=#4ADE80>45</color> 点范围伤害并引燃周围敌人。",
                 category: UpgradeCategory.Special,
                 rarity: UpgradeRarity.Mythic,
                 maxStacks: 1,
@@ -472,7 +472,7 @@ namespace Game.HotUpdate
             new UpgradeDefinition(
                 id: UpgradeId.ToxicPlague,
                 title: "瘟疫蔓延",
-                description: "<color=#FFD166>【觉醒：剧毒弹头 + 穿透弹头】</color>\n中毒敌人死亡时向周围 <color=#4ADE80>4.5m</color> 传染剧毒，且对中毒目标子弹伤害 <color=#4ADE80>+25%</color>。",
+                description: "中毒敌人死亡时向周围 <color=#4ADE80>4.5m</color> 传染剧毒，且对中毒目标子弹伤害 <color=#4ADE80>+25%</color>。",
                 category: UpgradeCategory.Special,
                 rarity: UpgradeRarity.Mythic,
                 maxStacks: 1,
@@ -486,7 +486,7 @@ namespace Game.HotUpdate
             new UpgradeDefinition(
                 id: UpgradeId.ElementalFusion,
                 title: "炼狱毒火",
-                description: "<color=#FFD166>【觉醒：燃烧弹头 + 剧毒弹头】</color>\n同时灼烧与中毒的目标 DoT 伤害 <color=#4ADE80>翻倍</color>，且受击时额外触发 <color=#4ADE80>18</color> 点毒火爆燃伤害。",
+                description: "同时灼烧与中毒的目标 DoT 伤害 <color=#4ADE80>翻倍</color>，且受击时额外触发 <color=#4ADE80>18</color> 点毒火爆燃伤害。",
                 category: UpgradeCategory.Special,
                 rarity: UpgradeRarity.Mythic,
                 maxStacks: 1,
@@ -500,7 +500,7 @@ namespace Game.HotUpdate
             new UpgradeDefinition(
                 id: UpgradeId.BerserkerFury,
                 title: "狂战沸血",
-                description: "<color=#FFD166>【觉醒：玻璃大炮 + 血之契约】</color>\n生命值越低伤害越高（最高 <color=#4ADE80>+60%</color>），且每次击杀回复 <color=#4ADE80>6</color> 点生命。",
+                description: "生命值越低伤害越高（最高 <color=#4ADE80>+60%</color>），且每次击杀回复 <color=#4ADE80>6</color> 点生命。",
                 category: UpgradeCategory.Weapon,
                 rarity: UpgradeRarity.Mythic,
                 maxStacks: 1,
@@ -514,7 +514,7 @@ namespace Game.HotUpdate
             new UpgradeDefinition(
                 id: UpgradeId.BoneShatter,
                 title: "碎骨处决",
-                description: "<color=#FFD166>【觉醒：空尖弹头 + 处决指令】</color>\n对减速目标伤害 <color=#4ADE80>+30%</color>，处决阈值提升至 <color=#4ADE80>50%</color>；击杀减速敌人会向 <color=#4ADE80>3.5m</color> 扩散减速。",
+                description: "对减速目标伤害 <color=#4ADE80>+30%</color>，处决阈值提升至 <color=#4ADE80>50%</color>；击杀减速敌人会向 <color=#4ADE80>3.5m</color> 扩散减速。",
                 category: UpgradeCategory.Special,
                 rarity: UpgradeRarity.Mythic,
                 maxStacks: 1,
@@ -654,13 +654,17 @@ namespace Game.HotUpdate
                 }
                 else
                 {
+                    UpgradeDefinition partnerDef = FindById(partnerId);
+                    string partnerName = partnerDef != null ? partnerDef.Title : "未知词条";
+                    int partnerMissing = partnerReq > curPartner ? partnerReq - curPartner : 0;
+                    string routeText = $"{evo.Title}（缺 {partnerName} ×{partnerMissing}）";
                     if (route1 == null)
                     {
-                        route1 = evo.Title;
+                        route1 = routeText;
                     }
                     else if (route2 == null)
                     {
-                        route2 = evo.Title;
+                        route2 = routeText;
                     }
                 }
             }
@@ -673,7 +677,7 @@ namespace Game.HotUpdate
             if (route1 != null)
             {
                 string evoNames = route2 != null ? $"{route1} / {route2}" : route1;
-                return $"<color=#7EC9D6>【觉醒路线】{evoNames}</color>";
+                return $"<color=#C2A87C>【觉醒路线】{evoNames}</color>";
             }
 
             return string.Empty;

@@ -45,6 +45,27 @@ namespace Game.HotUpdate
         [SerializeField, Min(0f)] private float _invulnerabilityDuration = 0.8f;
         [SerializeField] private bool _triggerPlayerHitOnDamage = true;
 
+        [Header("受击与死亡音效")]
+        [SerializeField] private AudioSource _voiceAudioSource;
+        [SerializeField] private AudioClip _hurtClip;
+        [SerializeField] private AudioClip _deathClip;
+        [SerializeField, Range(0f, 1f)] private float _hurtVolume = 0.65f;
+        [SerializeField, Range(0f, 1f)] private float _deathVolume = 0.78f;
+        [SerializeField, Range(0.5f, 1.5f)] private float _hurtPitchMin = 0.95f;
+        [SerializeField, Range(0.5f, 1.5f)] private float _hurtPitchMax = 1.05f;
+        [SerializeField, Range(0.5f, 1.5f)] private float _deathPitchMin = 0.97f;
+        [SerializeField, Range(0.5f, 1.5f)] private float _deathPitchMax = 1.03f;
+        [SerializeField, Min(0f)] private float _hurtClipStartOffset = 0.038f;
+        [SerializeField, Min(0f)] private float _deathClipStartOffset = 0.078f;
+        [SerializeField, Min(0f)] private float _hurtAudioCooldown = 0.12f;
+
+        private enum VoiceAudioKind
+        {
+            None = 0,
+            Hurt = 1,
+            Death = 2
+        }
+
         private bool _isInitialized;
         private bool _isAlive = true;
         private float _currentHealth;
@@ -54,6 +75,29 @@ namespace Game.HotUpdate
         private float _baseDamageReductionRatio;
         private float _incomingDamageMultiplier = 1f;
         private float _tempInvulnerableUntilTime = -999f;
+
+        private VoiceAudioKind _activeVoiceKind;
+        private bool _voicePausedByTimeScale;
+        private float _lastHurtAudioUnscaledTime = -999f;
+        private Transform _runtimeVoiceAudioChild;
+
+        /// <summary>玩家独立人声音频源（与 PistolWeapon 根声道隔离）。</summary>
+        public AudioSource VoiceAudioSource => _voiceAudioSource;
+
+        /// <summary>玩家受击痛呼音效剪辑。</summary>
+        public AudioClip HurtClip => _hurtClip;
+
+        /// <summary>玩家阵亡闷哼音效剪辑。</summary>
+        public AudioClip DeathClip => _deathClip;
+
+        /// <summary>受伤音效当前是否正在播放（暂停期间返回 false）。</summary>
+        public bool IsHurtAudioPlaying => _activeVoiceKind == VoiceAudioKind.Hurt && !_voicePausedByTimeScale && _voiceAudioSource != null && _voiceAudioSource.isPlaying;
+
+        /// <summary>死亡音效当前是否正在播放。</summary>
+        public bool IsDeathAudioPlaying => _activeVoiceKind == VoiceAudioKind.Death && _voiceAudioSource != null && _voiceAudioSource.isPlaying;
+
+        /// <summary>玩家人声音效当前是否因 Time.timeScale 暂停。</summary>
+        public bool IsVoiceAudioPaused => _voicePausedByTimeScale;
 
         /// <summary>设置当前临时伤害减免比例（0~0.8，供铁壁反击等觉醒词条调用）。</summary>
         public void SetDamageReduction(float ratio)
@@ -185,6 +229,85 @@ namespace Game.HotUpdate
             EnsureInitialized();
         }
 
+        private void Update()
+        {
+            if (_activeVoiceKind == VoiceAudioKind.None)
+            {
+                return;
+            }
+
+            if (_activeVoiceKind == VoiceAudioKind.Hurt)
+            {
+                if (Time.timeScale <= 0.0001f)
+                {
+                    if (!_voicePausedByTimeScale && _voiceAudioSource != null && _voiceAudioSource.isPlaying)
+                    {
+                        _voiceAudioSource.Pause();
+                        _voicePausedByTimeScale = true;
+                    }
+
+                    return;
+                }
+
+                if (_voicePausedByTimeScale)
+                {
+                    _voicePausedByTimeScale = false;
+                    if (_voiceAudioSource != null)
+                    {
+                        _voiceAudioSource.UnPause();
+                    }
+                }
+
+                if (_voiceAudioSource == null || !_voiceAudioSource.isPlaying)
+                {
+                    _activeVoiceKind = VoiceAudioKind.None;
+                }
+
+                return;
+            }
+
+            if (_activeVoiceKind == VoiceAudioKind.Death)
+            {
+                if (_voicePausedByTimeScale)
+                {
+                    _voicePausedByTimeScale = false;
+                    if (_voiceAudioSource != null)
+                    {
+                        _voiceAudioSource.UnPause();
+                    }
+                }
+
+                if (_voiceAudioSource == null || !_voiceAudioSource.isPlaying)
+                {
+                    _activeVoiceKind = VoiceAudioKind.None;
+                }
+            }
+        }
+
+        private void OnDisable()
+        {
+            StopVoiceAudio();
+        }
+
+        private void OnDestroy()
+        {
+            StopVoiceAudio();
+
+            if (_runtimeVoiceAudioChild != null)
+            {
+                if (Application.isPlaying)
+                {
+                    Destroy(_runtimeVoiceAudioChild.gameObject);
+                }
+                else
+                {
+                    DestroyImmediate(_runtimeVoiceAudioChild.gameObject);
+                }
+
+                _runtimeVoiceAudioChild = null;
+            }
+        }
+
         /// <summary>
         /// 幂等初始化组件引用与初始满血状态（防止外部在 Awake 前访问或修改）。
         /// </summary>
@@ -277,6 +400,8 @@ namespace Game.HotUpdate
             if (_currentHealth <= 0f)
             {
                 _isAlive = false;
+                PlayDeathSfx();
+
                 if (_playerController != null && !_playerController.IsDead)
                 {
                     _playerController.SetDead(true);
@@ -286,6 +411,8 @@ namespace Game.HotUpdate
             }
             else
             {
+                PlayHurtSfx();
+
                 if (_playerController != null && !_playerController.IsDead)
                 {
                     _playerController.NotifyDamagedEscapeGrace(_invulnerabilityDuration);
@@ -378,6 +505,8 @@ namespace Game.HotUpdate
         {
             EnsureInitialized();
 
+            StopVoiceAudio();
+
             float previous = _currentHealth;
             _currentHealth = _maxHealth;
             _currentShield = 0f;
@@ -391,6 +520,192 @@ namespace Game.HotUpdate
 
             OnHealthChanged?.Invoke(_currentHealth, _maxHealth, _currentHealth - previous);
             OnShieldChanged?.Invoke(0f, MaxShield, 0f);
+        }
+
+        /// <summary>
+        /// 供自动化测试覆盖受击/死亡音效参数（可选剪辑传 null 时保留既有引用）。
+        /// </summary>
+        public void ConfigureAudioForTesting(
+            AudioClip hurtClip = null,
+            AudioClip deathClip = null,
+            float? hurtClipStartOffset = null,
+            float? deathClipStartOffset = null,
+            float? hurtAudioCooldown = null)
+        {
+            EnsureInitialized();
+
+            if (hurtClip != null)
+            {
+                _hurtClip = hurtClip;
+            }
+
+            if (deathClip != null)
+            {
+                _deathClip = deathClip;
+            }
+
+            if (hurtClipStartOffset.HasValue)
+            {
+                _hurtClipStartOffset = Mathf.Max(0f, hurtClipStartOffset.Value);
+            }
+
+            if (deathClipStartOffset.HasValue)
+            {
+                _deathClipStartOffset = Mathf.Max(0f, deathClipStartOffset.Value);
+            }
+
+            if (hurtAudioCooldown.HasValue)
+            {
+                _hurtAudioCooldown = Mathf.Max(0f, hurtAudioCooldown.Value);
+            }
+        }
+
+        private AudioSource EnsureVoiceAudioSource()
+        {
+            if (_voiceAudioSource != null)
+            {
+                _voiceAudioSource.spatialBlend = 0f;
+                _voiceAudioSource.loop = false;
+                return _voiceAudioSource;
+            }
+
+            Transform existingChild = transform.Find("PlayerVoiceAudio");
+            if (existingChild != null)
+            {
+                AudioSource existingSource = existingChild.GetComponent<AudioSource>();
+                if (existingSource == null)
+                {
+                    existingSource = existingChild.gameObject.AddComponent<AudioSource>();
+                    existingSource.volume = 1f;
+                    existingSource.priority = 72;
+                }
+
+                existingSource.playOnAwake = false;
+                existingSource.loop = false;
+                existingSource.spatialBlend = 0f;
+                _voiceAudioSource = existingSource;
+                return _voiceAudioSource;
+            }
+
+            var childGo = new GameObject("PlayerVoiceAudio");
+            childGo.transform.SetParent(transform, false);
+            childGo.transform.localPosition = Vector3.zero;
+            childGo.transform.localRotation = Quaternion.identity;
+            childGo.transform.localScale = Vector3.one;
+            _runtimeVoiceAudioChild = childGo.transform;
+
+            AudioSource source = childGo.AddComponent<AudioSource>();
+            source.playOnAwake = false;
+            source.loop = false;
+            source.spatialBlend = 0f;
+            source.priority = 72;
+            source.volume = 1f;
+            _voiceAudioSource = source;
+            return _voiceAudioSource;
+        }
+
+        private void PlayHurtSfx()
+        {
+            if (_hurtClip == null)
+            {
+                return;
+            }
+
+            if (Time.unscaledTime - _lastHurtAudioUnscaledTime < _hurtAudioCooldown)
+            {
+                return;
+            }
+
+            AudioSource source = EnsureVoiceAudioSource();
+            if (source == null)
+            {
+                return;
+            }
+
+            source.Stop();
+
+            if (_hurtClip.loadState == AudioDataLoadState.Unloaded)
+            {
+                _hurtClip.LoadAudioData();
+            }
+
+            float minPitch = Mathf.Min(_hurtPitchMin, _hurtPitchMax);
+            float maxPitch = Mathf.Max(_hurtPitchMin, _hurtPitchMax);
+
+            source.clip = _hurtClip;
+            source.spatialBlend = 0f;
+            source.loop = false;
+            source.priority = 72;
+            source.volume = _hurtVolume;
+            source.pitch = UnityEngine.Random.Range(minPitch, maxPitch);
+            source.time = (_hurtClipStartOffset > 0f && _hurtClip.length > _hurtClipStartOffset + 0.05f)
+                ? _hurtClipStartOffset
+                : 0f;
+            source.Play();
+
+            _activeVoiceKind = VoiceAudioKind.Hurt;
+            _lastHurtAudioUnscaledTime = Time.unscaledTime;
+
+            if (Time.timeScale <= 0.0001f)
+            {
+                source.Pause();
+                _voicePausedByTimeScale = true;
+            }
+            else
+            {
+                _voicePausedByTimeScale = false;
+            }
+        }
+
+        private void PlayDeathSfx()
+        {
+            if (_deathClip == null)
+            {
+                StopVoiceAudio();
+                return;
+            }
+
+            AudioSource source = EnsureVoiceAudioSource();
+            if (source == null)
+            {
+                return;
+            }
+
+            source.Stop();
+
+            if (_deathClip.loadState == AudioDataLoadState.Unloaded)
+            {
+                _deathClip.LoadAudioData();
+            }
+
+            float minPitch = Mathf.Min(_deathPitchMin, _deathPitchMax);
+            float maxPitch = Mathf.Max(_deathPitchMin, _deathPitchMax);
+
+            source.clip = _deathClip;
+            source.spatialBlend = 0f;
+            source.loop = false;
+            source.priority = 72;
+            source.volume = _deathVolume;
+            source.pitch = UnityEngine.Random.Range(minPitch, maxPitch);
+            source.time = (_deathClipStartOffset > 0f && _deathClip.length > _deathClipStartOffset + 0.05f)
+                ? _deathClipStartOffset
+                : 0f;
+            source.Play();
+
+            _activeVoiceKind = VoiceAudioKind.Death;
+            _voicePausedByTimeScale = false;
+        }
+
+        private void StopVoiceAudio()
+        {
+            if (_voiceAudioSource != null)
+            {
+                _voiceAudioSource.Stop();
+            }
+
+            _activeVoiceKind = VoiceAudioKind.None;
+            _voicePausedByTimeScale = false;
+            _lastHurtAudioUnscaledTime = -999f;
         }
 
         /// <summary>

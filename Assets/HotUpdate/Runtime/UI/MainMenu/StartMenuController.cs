@@ -116,8 +116,7 @@ namespace Game.HotUpdate
         private void Awake()
         {
             Time.timeScale = 1f;
-            Cursor.visible = true;
-            Cursor.lockState = CursorLockMode.None;
+            CrosshairCursorController.RestoreDefaultSystemCursor();
 
             float savedVolume = PlayerPrefs.GetFloat(MasterVolumePrefsKey, 1f);
             AudioListener.volume = Mathf.Clamp01(savedVolume);
@@ -141,6 +140,22 @@ namespace Game.HotUpdate
             if (_menuColumnGroup != null)
             {
                 _menuColumnGroup.alpha = 0f;
+            }
+        }
+
+        private void OnEnable()
+        {
+            if (Application.isPlaying)
+            {
+                CrosshairCursorController.RestoreDefaultSystemCursor();
+            }
+        }
+
+        private void OnApplicationFocus(bool hasFocus)
+        {
+            if (Application.isPlaying && hasFocus)
+            {
+                CrosshairCursorController.RestoreDefaultSystemCursor();
             }
         }
 
@@ -870,7 +885,7 @@ namespace Game.HotUpdate
             scrollRect.movementType = ScrollRect.MovementType.Clamped;
             scrollRect.scrollSensitivity = 36f;
             scrollRect.verticalScrollbar = scrollbar;
-            scrollRect.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
+            scrollRect.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
             scrollRect.verticalScrollbarSpacing = 6f;
 
             for (int i = 0; i < evolutions.Count; i++)

@@ -171,6 +171,19 @@ namespace Game.HotUpdate
                 return;
             }
 
+            if (_isOpen)
+            {
+                if (_crosshairCursor != null && _crosshairCursor.enabled)
+                {
+                    _crosshairCursor.enabled = false;
+                    CrosshairCursorController.RestoreDefaultSystemCursor();
+                }
+                else if (!Cursor.visible || Cursor.lockState != CursorLockMode.None)
+                {
+                    CrosshairCursorController.RestoreDefaultSystemCursor();
+                }
+            }
+
             if (_isOpen && _openElapsed < 0.25f)
             {
                 _openElapsed += Time.unscaledDeltaTime;
@@ -186,6 +199,19 @@ namespace Game.HotUpdate
                     float s = Mathf.Lerp(0.93f, 1f, eased);
                     _modalRoot.localScale = new Vector3(s, s, 1f);
                 }
+            }
+        }
+
+        private void OnApplicationFocus(bool hasFocus)
+        {
+            if (hasFocus && _isOpen)
+            {
+                if (_crosshairCursor != null && _crosshairCursor.enabled)
+                {
+                    _crosshairCursor.enabled = false;
+                }
+
+                CrosshairCursorController.RestoreDefaultSystemCursor();
             }
         }
 
@@ -220,8 +246,7 @@ namespace Game.HotUpdate
             _isWaitingToShow = false;
             SetVisible(false);
             Time.timeScale = 1f;
-            Cursor.visible = true;
-            Cursor.lockState = CursorLockMode.None;
+            CrosshairCursorController.RestoreDefaultSystemCursor();
 
             if (HotUpdateBootstrap.Instance != null)
             {
@@ -343,14 +368,17 @@ namespace Game.HotUpdate
                 _inputHandler.InputEnabled = false;
             }
 
+            if (_crosshairCursor == null)
+            {
+                _crosshairCursor = FindFirstObjectByType<CrosshairCursorController>();
+            }
+
             if (_crosshairCursor != null)
             {
                 _crosshairCursor.enabled = false;
             }
-            else
-            {
-                Cursor.visible = true;
-            }
+
+            CrosshairCursorController.RestoreDefaultSystemCursor();
 
             RefreshStats();
             SetVisible(true);

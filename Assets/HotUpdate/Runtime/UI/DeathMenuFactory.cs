@@ -80,11 +80,11 @@ namespace Game.HotUpdate
             TMP_Text buildSummaryText = CreateStatRow(modalGo.transform, font, "构筑觉醒", $"词条 0 项 · 觉醒 0/{totalEvolutions}", -334f);
 
             // 底部三切角按钮居中排列
-            Button restartBtn = CreateButton("RestartBtn", modalGo.transform, font, "重新开始", 24f, SciFiMenuStyle.TitleColor);
+            Button restartBtn = CreateButton("RestartBtn", modalGo.transform, font, "重新开始", 24f, SciFiMenuStyle.AccentGold);
             SetAnchoredRect(restartBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-224f, 38f), new Vector2(200f, 58f));
             restartBtn.onClick.AddListener(controller.RestartGame);
 
-            Button mainMenuBtn = CreateButton("MainMenuBtn", modalGo.transform, font, "返回主菜单", 24f, SciFiMenuStyle.AccentGold);
+            Button mainMenuBtn = CreateButton("MainMenuBtn", modalGo.transform, font, "返回主菜单", 24f, SciFiMenuStyle.TitleColor);
             SetAnchoredRect(mainMenuBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 38f), new Vector2(200f, 58f));
             mainMenuBtn.onClick.AddListener(controller.ReturnToMainMenu);
 

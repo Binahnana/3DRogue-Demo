@@ -117,8 +117,7 @@ namespace Game.HotUpdate
         public void ReturnToStartMenu()
         {
             Time.timeScale = 1f;
-            Cursor.visible = true;
-            Cursor.lockState = CursorLockMode.None;
+            CrosshairCursorController.RestoreDefaultSystemCursor();
 
             if (_bootstrapCoroutine != null)
             {
@@ -144,8 +143,7 @@ namespace Game.HotUpdate
         private IEnumerator LoadStartMenuRoutine(string sceneLocation)
         {
             Time.timeScale = 1f;
-            Cursor.visible = true;
-            Cursor.lockState = CursorLockMode.None;
+            CrosshairCursorController.RestoreDefaultSystemCursor();
 
             if (ResourceCenter.IsLocationValid(sceneLocation))
             {

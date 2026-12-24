@@ -37,11 +37,34 @@ namespace Game.HotUpdate
         [SerializeField] private float _muzzleLightRange = 4.5f;
         [SerializeField] private float _muzzleLightDuration = 0.045f;
 
+        [Header("枪械音效参数")]
+        [SerializeField, Range(0f, 1f)] private float _fireVolume = 0.52f;
+        [SerializeField, Range(0f, 1f)] private float _reloadVolume = 0.85f;
+        [SerializeField, Range(0f, 1f)] private float _emptyVolume = 0.65f;
+        [SerializeField, Range(0.5f, 1.5f)] private float _firePitchMin = 0.96f;
+        [SerializeField, Range(0.5f, 1.5f)] private float _firePitchMax = 1.04f;
+        [SerializeField, Range(0.5f, 1.5f)] private float _reloadPitchMin = 0.98f;
+        [SerializeField, Range(0.5f, 1.5f)] private float _reloadPitchMax = 1.02f;
+        [SerializeField, Min(0f)] private float _fireClipStartOffset = 0.032f;
+        [SerializeField, Min(0f)] private float _reloadClipStartOffset = 0.035f;
+        [SerializeField, Min(0f)] private float _fireMaxPlaybackDuration = 1.6f;
+        [SerializeField, Min(0f)] private float _fireTailFadeOutDuration = 0.15f;
+        [SerializeField, Range(1, 16)] private int _fireAudioPoolSize = 6;
+
         private readonly Stack<BulletProjectile> _bulletPool = new Stack<BulletProjectile>(16);
         private Transform _poolContainer;
         private Light _muzzleFlashLight;
         private ParticleSystem _muzzleFlashInstance;
         private float _muzzleLightTimer;
+
+        private Transform _fireAudioPoolRoot;
+        private AudioSource[] _fireAudioSources;
+        private float[] _fireVoiceElapsed;
+        private float[] _fireVoiceStartVolume;
+        private bool[] _fireVoiceActive;
+        private int _nextFireVoiceIndex;
+        private bool _isPlayingReloadAudio;
+        private bool _audioPausedByTimeScale;
 
         private int _currentAmmo;
         private int _reserveAmmo;
@@ -122,6 +145,47 @@ namespace Game.HotUpdate
         /// <summary>枪口变换引用。</summary>
         public Transform MuzzlePoint => _muzzlePoint;
 
+        /// <summary>开火音效剪辑。</summary>
+        public AudioClip FireClip => _fireClip;
+
+        /// <summary>换弹音效剪辑。</summary>
+        public AudioClip ReloadClip => _reloadClip;
+
+        /// <summary>空枪音效剪辑。</summary>
+        public AudioClip EmptyClip => _emptyClip;
+
+        /// <summary>换弹音效当前是否正在播放（暂停期间返回 false）。</summary>
+        public bool IsReloadAudioPlaying => _isPlayingReloadAudio && _audioSource != null && _audioSource.isPlaying;
+
+        /// <summary>武器音效当前是否因 Time.timeScale 暂停。</summary>
+        public bool IsWeaponAudioPaused => _audioPausedByTimeScale;
+
+        /// <summary>开火音效池当前处于活跃追踪状态的声道数量。</summary>
+        public int ActiveFireAudioVoiceCount
+        {
+            get
+            {
+                if (_fireVoiceActive == null)
+                {
+                    return 0;
+                }
+
+                int count = 0;
+                for (int i = 0; i < _fireVoiceActive.Length; i++)
+                {
+                    if (_fireVoiceActive[i])
+                    {
+                        count++;
+                    }
+                }
+
+                return count;
+            }
+        }
+
+        /// <summary>开火音效池大小。</summary>
+        public int FireAudioPoolSize => _fireAudioPoolSize;
+
         public event Action OnFired;
         public event Action OnReloadStarted;
         public event Action OnReloadCompleted;
@@ -157,10 +221,21 @@ namespace Game.HotUpdate
                     _muzzleFlashLight.enabled = false;
                 }
             }
+
+            UpdateWeaponAudio();
+        }
+
+        private void OnDisable()
+        {
+            StopAllWeaponAudio();
+            _audioPausedByTimeScale = false;
         }
 
         private void OnDestroy()
         {
+            StopAllWeaponAudio();
+            DestroyFireAudioPool();
+
             if (_poolContainer != null)
             {
                 Destroy(_poolContainer.gameObject);
@@ -282,7 +357,7 @@ namespace Game.HotUpdate
             _nextFireTime = Time.time + effectiveInterval;
 
             TriggerMuzzleFlash();
-            PlayClip(_fireClip);
+            PlayFireSfx();
 
             OnFired?.Invoke();
             OnAmmoChanged?.Invoke(_currentAmmo, _reserveAmmo);
@@ -300,7 +375,7 @@ namespace Game.HotUpdate
             }
 
             _nextEmptyClickTime = Time.time + _fireInterval;
-            PlayClip(_emptyClip);
+            PlayEmptySfx();
             return true;
         }
 
@@ -315,7 +390,7 @@ namespace Game.HotUpdate
             }
 
             _isReloading = true;
-            PlayClip(_reloadClip);
+            PlayReloadSfx();
             OnReloadStarted?.Invoke();
             return true;
         }
@@ -370,6 +445,7 @@ namespace Game.HotUpdate
             }
 
             _isReloading = false;
+            StopReloadSfx();
             OnReloadCanceled?.Invoke();
         }
 
@@ -622,9 +698,454 @@ namespace Game.HotUpdate
             }
         }
 
-        private void PlayClip(AudioClip clip)
+        /// <summary>
+        /// 供自动化测试覆盖音频参数与剪辑引用（可选参数传 null 时保留既有引用/值）。
+        /// </summary>
+        public void ConfigureAudioForTesting(
+            AudioClip fireClip,
+            AudioClip reloadClip = null,
+            AudioClip emptyClip = null,
+            float? fireMaxPlaybackDuration = null,
+            int? fireAudioPoolSize = null,
+            float? fireClipStartOffset = null,
+            float? reloadClipStartOffset = null)
         {
-            // 已按需求关闭枪械音效（保留序列化引用以便后续替换素材）。
+            _fireClip = fireClip;
+            if (reloadClip != null)
+            {
+                _reloadClip = reloadClip;
+            }
+
+            if (emptyClip != null)
+            {
+                _emptyClip = emptyClip;
+            }
+
+            if (fireMaxPlaybackDuration.HasValue)
+            {
+                _fireMaxPlaybackDuration = Mathf.Max(0f, fireMaxPlaybackDuration.Value);
+            }
+
+            if (fireAudioPoolSize.HasValue)
+            {
+                int newSize = Mathf.Clamp(fireAudioPoolSize.Value, 1, 16);
+                if (newSize != _fireAudioPoolSize || (_fireAudioSources != null && _fireAudioSources.Length != newSize))
+                {
+                    _fireAudioPoolSize = newSize;
+                    if (_fireAudioPoolRoot != null)
+                    {
+                        DestroyFireAudioPool();
+                    }
+                }
+            }
+
+            if (fireClipStartOffset.HasValue)
+            {
+                _fireClipStartOffset = Mathf.Max(0f, fireClipStartOffset.Value);
+            }
+
+            if (reloadClipStartOffset.HasValue)
+            {
+                _reloadClipStartOffset = Mathf.Max(0f, reloadClipStartOffset.Value);
+            }
+        }
+
+        private void EnsureFireAudioPool()
+        {
+            int targetSize = Mathf.Clamp(_fireAudioPoolSize, 1, 16);
+            if (_fireAudioPoolRoot != null &&
+                _fireAudioSources != null &&
+                _fireAudioSources.Length == targetSize)
+            {
+                return;
+            }
+
+            DestroyFireAudioPool();
+
+            var poolGo = new GameObject("WeaponAudioPool");
+            poolGo.transform.SetParent(transform, false);
+            poolGo.transform.localPosition = Vector3.zero;
+            poolGo.transform.localRotation = Quaternion.identity;
+            _fireAudioPoolRoot = poolGo.transform;
+
+            _fireAudioSources = new AudioSource[targetSize];
+            _fireVoiceElapsed = new float[targetSize];
+            _fireVoiceStartVolume = new float[targetSize];
+            _fireVoiceActive = new bool[targetSize];
+            _nextFireVoiceIndex = 0;
+
+            for (int i = 0; i < targetSize; i++)
+            {
+                AudioSource source = poolGo.AddComponent<AudioSource>();
+                source.playOnAwake = false;
+                source.loop = false;
+                source.spatialBlend = 0f;
+                source.priority = 96;
+                source.volume = _fireVolume;
+                _fireAudioSources[i] = source;
+            }
+        }
+
+        private void DestroyFireAudioPool()
+        {
+            if (_fireAudioSources != null)
+            {
+                for (int i = 0; i < _fireAudioSources.Length; i++)
+                {
+                    if (_fireAudioSources[i] != null)
+                    {
+                        _fireAudioSources[i].Stop();
+                    }
+                }
+            }
+
+            if (_fireAudioPoolRoot != null)
+            {
+                if (Application.isPlaying)
+                {
+                    Destroy(_fireAudioPoolRoot.gameObject);
+                }
+                else
+                {
+                    DestroyImmediate(_fireAudioPoolRoot.gameObject);
+                }
+
+                _fireAudioPoolRoot = null;
+            }
+
+            _fireAudioSources = null;
+            _fireVoiceElapsed = null;
+            _fireVoiceStartVolume = null;
+            _fireVoiceActive = null;
+            _nextFireVoiceIndex = 0;
+        }
+
+        private AudioSource EnsureReloadAudioSource()
+        {
+            if (_audioSource == null)
+            {
+                _audioSource = GetComponent<AudioSource>();
+            }
+
+            if (_audioSource == null)
+            {
+                _audioSource = gameObject.AddComponent<AudioSource>();
+                _audioSource.playOnAwake = false;
+                _audioSource.loop = false;
+                _audioSource.spatialBlend = 0f;
+                _audioSource.priority = 80;
+            }
+
+            return _audioSource;
+        }
+
+        private void PlayFireSfx()
+        {
+            if (_fireClip == null)
+            {
+                return;
+            }
+
+            EnsureFireAudioPool();
+            if (_fireAudioSources == null || _fireAudioSources.Length == 0)
+            {
+                return;
+            }
+
+            int poolLength = _fireAudioSources.Length;
+            int voiceIndex = SelectFireVoiceIndex(poolLength);
+            AudioSource source = _fireAudioSources[voiceIndex];
+            if (source == null)
+            {
+                return;
+            }
+
+            source.Stop();
+
+            if (_fireClip.loadState == AudioDataLoadState.Unloaded)
+            {
+                _fireClip.LoadAudioData();
+            }
+
+            float minPitch = Mathf.Min(_firePitchMin, _firePitchMax);
+            float maxPitch = Mathf.Max(_firePitchMin, _firePitchMax);
+
+            source.clip = _fireClip;
+            source.loop = false;
+            source.spatialBlend = 0f;
+            source.priority = 96;
+            source.volume = _fireVolume;
+            source.pitch = UnityEngine.Random.Range(minPitch, maxPitch);
+            source.time = (_fireClipStartOffset > 0f && _fireClip.length > _fireClipStartOffset + 0.05f)
+                ? _fireClipStartOffset
+                : 0f;
+            source.Play();
+
+            if (_audioPausedByTimeScale || Time.timeScale <= 0.0001f)
+            {
+                source.Pause();
+                _audioPausedByTimeScale = true;
+            }
+
+            _fireVoiceActive[voiceIndex] = true;
+            _fireVoiceElapsed[voiceIndex] = 0f;
+            _fireVoiceStartVolume[voiceIndex] = _fireVolume;
+            _nextFireVoiceIndex = (voiceIndex + 1) % poolLength;
+        }
+
+        private int SelectFireVoiceIndex(int poolLength)
+        {
+            for (int offset = 0; offset < poolLength; offset++)
+            {
+                int idx = (_nextFireVoiceIndex + offset) % poolLength;
+                if (!_fireVoiceActive[idx] || (_fireAudioSources[idx] != null && !_fireAudioSources[idx].isPlaying && !_audioPausedByTimeScale))
+                {
+                    return idx;
+                }
+            }
+
+            int oldestIdx = _nextFireVoiceIndex;
+            float oldestElapsed = _fireVoiceElapsed[oldestIdx];
+            for (int offset = 1; offset < poolLength; offset++)
+            {
+                int idx = (_nextFireVoiceIndex + offset) % poolLength;
+                if (_fireVoiceElapsed[idx] > oldestElapsed)
+                {
+                    oldestElapsed = _fireVoiceElapsed[idx];
+                    oldestIdx = idx;
+                }
+            }
+
+            return oldestIdx;
+        }
+
+        private void PlayReloadSfx()
+        {
+            if (_reloadClip == null)
+            {
+                return;
+            }
+
+            AudioSource source = EnsureReloadAudioSource();
+            if (source == null)
+            {
+                return;
+            }
+
+            source.Stop();
+
+            if (_reloadClip.loadState == AudioDataLoadState.Unloaded)
+            {
+                _reloadClip.LoadAudioData();
+            }
+
+            float minPitch = Mathf.Min(_reloadPitchMin, _reloadPitchMax);
+            float maxPitch = Mathf.Max(_reloadPitchMin, _reloadPitchMax);
+
+            source.clip = _reloadClip;
+            source.loop = false;
+            source.spatialBlend = 0f;
+            source.priority = 80;
+            source.volume = _reloadVolume;
+            source.pitch = UnityEngine.Random.Range(minPitch, maxPitch);
+            source.time = (_reloadClipStartOffset > 0f && _reloadClip.length > _reloadClipStartOffset + 0.05f)
+                ? _reloadClipStartOffset
+                : 0f;
+            source.Play();
+
+            _isPlayingReloadAudio = true;
+
+            if (_audioPausedByTimeScale || Time.timeScale <= 0.0001f)
+            {
+                source.Pause();
+                _audioPausedByTimeScale = true;
+            }
+        }
+
+        private void StopReloadSfx()
+        {
+            _isPlayingReloadAudio = false;
+            if (_audioSource != null)
+            {
+                _audioSource.Stop();
+                if (_audioSource.clip == _reloadClip)
+                {
+                    _audioSource.clip = null;
+                }
+            }
+        }
+
+        private void PlayEmptySfx()
+        {
+            if (_emptyClip == null)
+            {
+                return;
+            }
+
+            AudioSource source = EnsureReloadAudioSource();
+            if (source == null)
+            {
+                return;
+            }
+
+            if (_emptyClip.loadState == AudioDataLoadState.Unloaded)
+            {
+                _emptyClip.LoadAudioData();
+            }
+
+            source.spatialBlend = 0f;
+            source.volume = 1f;
+            source.pitch = 1f;
+            source.PlayOneShot(_emptyClip, _emptyVolume);
+        }
+
+        private void UpdateWeaponAudio()
+        {
+            bool shouldPause = Time.timeScale <= 0.0001f;
+            if (shouldPause)
+            {
+                if (!_audioPausedByTimeScale)
+                {
+                    _audioPausedByTimeScale = true;
+                    PauseAllWeaponAudio();
+                }
+
+                return;
+            }
+
+            if (_audioPausedByTimeScale)
+            {
+                _audioPausedByTimeScale = false;
+                UnPauseAllWeaponAudio();
+            }
+
+            if (_isPlayingReloadAudio)
+            {
+                if (_audioSource == null || !_audioSource.isPlaying)
+                {
+                    _isPlayingReloadAudio = false;
+                }
+            }
+
+            if (_fireAudioSources == null || _fireVoiceActive == null)
+            {
+                return;
+            }
+
+            float dt = Time.deltaTime;
+            float maxDuration = _fireMaxPlaybackDuration;
+            float fadeDuration = maxDuration > 0f ? Mathf.Clamp(_fireTailFadeOutDuration, 0f, maxDuration) : 0f;
+            float fadeStart = maxDuration - fadeDuration;
+
+            for (int i = 0; i < _fireAudioSources.Length; i++)
+            {
+                if (!_fireVoiceActive[i])
+                {
+                    continue;
+                }
+
+                AudioSource source = _fireAudioSources[i];
+                if (source == null || !source.isPlaying)
+                {
+                    if (source != null)
+                    {
+                        source.Stop();
+                        source.volume = _fireVolume;
+                    }
+
+                    _fireVoiceActive[i] = false;
+                    _fireVoiceElapsed[i] = 0f;
+                    continue;
+                }
+
+                float elapsed = _fireVoiceElapsed[i] + dt;
+                _fireVoiceElapsed[i] = elapsed;
+
+                if (maxDuration > 0f)
+                {
+                    if (elapsed >= maxDuration)
+                    {
+                        source.Stop();
+                        source.volume = _fireVolume;
+                        _fireVoiceActive[i] = false;
+                        _fireVoiceElapsed[i] = 0f;
+                        continue;
+                    }
+
+                    if (fadeDuration > 0f && elapsed > fadeStart)
+                    {
+                        float t = Mathf.Clamp01((elapsed - fadeStart) / fadeDuration);
+                        source.volume = _fireVoiceStartVolume[i] * (1f - t);
+                    }
+                }
+            }
+        }
+
+        private void PauseAllWeaponAudio()
+        {
+            if (_isPlayingReloadAudio && _audioSource != null && _audioSource.isPlaying)
+            {
+                _audioSource.Pause();
+            }
+
+            if (_fireAudioSources == null || _fireVoiceActive == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < _fireAudioSources.Length; i++)
+            {
+                if (_fireVoiceActive[i] && _fireAudioSources[i] != null && _fireAudioSources[i].isPlaying)
+                {
+                    _fireAudioSources[i].Pause();
+                }
+            }
+        }
+
+        private void UnPauseAllWeaponAudio()
+        {
+            if (_isPlayingReloadAudio && _audioSource != null)
+            {
+                _audioSource.UnPause();
+            }
+
+            if (_fireAudioSources == null || _fireVoiceActive == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < _fireAudioSources.Length; i++)
+            {
+                if (_fireVoiceActive[i] && _fireAudioSources[i] != null)
+                {
+                    _fireAudioSources[i].UnPause();
+                }
+            }
+        }
+
+        private void StopAllWeaponAudio()
+        {
+            StopReloadSfx();
+
+            if (_fireAudioSources == null || _fireVoiceActive == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < _fireAudioSources.Length; i++)
+            {
+                _fireVoiceActive[i] = false;
+                if (_fireVoiceElapsed != null)
+                {
+                    _fireVoiceElapsed[i] = 0f;
+                }
+
+                if (_fireAudioSources[i] != null)
+                {
+                    _fireAudioSources[i].Stop();
+                    _fireAudioSources[i].volume = _fireVolume;
+                }
+            }
         }
     }
 }

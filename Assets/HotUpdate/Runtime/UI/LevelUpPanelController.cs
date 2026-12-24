@@ -48,19 +48,19 @@ namespace Game.HotUpdate
         private const int HintStateReady = 3;
 
         [Header("交互与动效参数（unscaled）")]
-        [SerializeField, Min(0f)] private float _inputLockDuration = 0.72f;
-        [SerializeField, Min(0f)] private float _refreshInputLockDuration = 0.40f;
-        [SerializeField, Min(0.05f)] private float _entranceDuration = 0.24f;
-        [SerializeField, Range(0.8f, 1f)] private float _entranceStartScale = 0.90f;
-        [SerializeField, Min(0f)] private float _selectionFeedbackDuration = 0.14f;
-        [SerializeField, Min(0f)] private float _cardRevealDelay = 0.14f;
-        [SerializeField, Min(0f)] private float _cardRevealStagger = 0.11f;
-        [SerializeField, Min(0.05f)] private float _cardRevealDuration = 0.24f;
-        [SerializeField] private float _cardRevealOffsetY = -52f;
-        [SerializeField, Range(0.5f, 1f)] private float _cardRevealStartScale = 0.84f;
+        [SerializeField, Min(0f)] private float _inputLockDuration = 0.30f;
+        [SerializeField, Min(0f)] private float _refreshInputLockDuration = 0.18f;
+        [SerializeField, Min(0.05f)] private float _entranceDuration = 0.18f;
+        [SerializeField, Range(0.8f, 1f)] private float _entranceStartScale = 0.92f;
+        [SerializeField, Min(0f)] private float _selectionFeedbackDuration = 0.12f;
+        [SerializeField, Min(0f)] private float _cardRevealDelay = 0.06f;
+        [SerializeField, Min(0f)] private float _cardRevealStagger = 0.07f;
+        [SerializeField, Min(0.05f)] private float _cardRevealDuration = 0.18f;
+        [SerializeField] private float _cardRevealOffsetY = -44f;
+        [SerializeField, Range(0.5f, 1f)] private float _cardRevealStartScale = 0.88f;
         [SerializeField, Min(0f)] private float _refreshCardRevealDelay = 0.02f;
-        [SerializeField, Min(0f)] private float _refreshCardRevealStagger = 0.08f;
-        [SerializeField, Min(0.05f)] private float _refreshCardRevealDuration = 0.20f;
+        [SerializeField, Min(0f)] private float _refreshCardRevealStagger = 0.05f;
+        [SerializeField, Min(0.05f)] private float _refreshCardRevealDuration = 0.16f;
 
         private bool _isOpen;
         private bool _isLocked;
@@ -71,7 +71,7 @@ namespace Game.HotUpdate
         private int _rerollCharges;
         private int _pendingSelectedIndex = -1;
         private int _hintDisplayState = HintStateNone;
-        private float _activeInputLockDuration = 0.72f;
+        private float _activeInputLockDuration = 0.30f;
         private float _openElapsed;
         private float _entranceElapsed;
         private float _selectionFeedbackTimer;

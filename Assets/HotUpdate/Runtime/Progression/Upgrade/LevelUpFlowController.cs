@@ -99,6 +99,39 @@ namespace Game.HotUpdate
             TryBeginNextSelection();
         }
 
+        private void Update()
+        {
+            if (!_isSelectionActive)
+            {
+                return;
+            }
+
+            if (_crosshairCursor != null && _crosshairCursor.enabled)
+            {
+                _crosshairCursor.enabled = false;
+                CrosshairCursorController.RestoreDefaultSystemCursor();
+                return;
+            }
+
+            if (!Cursor.visible || Cursor.lockState != CursorLockMode.None)
+            {
+                CrosshairCursorController.RestoreDefaultSystemCursor();
+            }
+        }
+
+        private void OnApplicationFocus(bool hasFocus)
+        {
+            if (hasFocus && _isSelectionActive)
+            {
+                if (_crosshairCursor != null && _crosshairCursor.enabled)
+                {
+                    _crosshairCursor.enabled = false;
+                }
+
+                CrosshairCursorController.RestoreDefaultSystemCursor();
+            }
+        }
+
         private void OnEnable()
         {
             if (_isBound)
@@ -442,16 +475,19 @@ namespace Game.HotUpdate
                 _inputHandler.InputEnabled = false;
             }
 
+            if (_crosshairCursor == null)
+            {
+                _crosshairCursor = FindFirstObjectByType<CrosshairCursorController>();
+            }
+
             if (_crosshairCursor != null)
             {
                 _previousCrosshairEnabled = _crosshairCursor.enabled;
                 // 禁用准星控制器会自动触发 OnDisable() 恢复系统鼠标指针。
                 _crosshairCursor.enabled = false;
             }
-            else
-            {
-                Cursor.visible = true;
-            }
+
+            CrosshairCursorController.RestoreDefaultSystemCursor();
         }
 
         private void CloseAndResume()
@@ -484,7 +520,14 @@ namespace Game.HotUpdate
                 _inputHandler.InputEnabled = _previousInputEnabled;
             }
 
-            if (_crosshairCursor != null)
+            DeathMenuController deathMenu = FindFirstObjectByType<DeathMenuController>();
+            HudUtilityMenuController utilityMenu = FindFirstObjectByType<HudUtilityMenuController>();
+            bool otherMenuOpen = (deathMenu != null && deathMenu.IsOpen) ||
+                                 (utilityMenu != null && utilityMenu.IsOpen);
+
+            if (!otherMenuOpen &&
+                _crosshairCursor != null &&
+                _crosshairCursor.gameObject.activeInHierarchy)
             {
                 _crosshairCursor.enabled = _previousCrosshairEnabled;
             }

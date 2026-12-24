@@ -82,6 +82,7 @@ namespace Game.HotUpdate
         // 文本缓存（仅变化时重生成字符串，保证 Update 零分配）
         private int _lastDisplayedHealth = int.MinValue;
         private int _lastDisplayedMaxHealth = int.MinValue;
+        private int _lastDisplayedShield = int.MinValue;
         private int _lastDisplayedLevel = int.MinValue;
         private int _lastDisplayedExp = int.MinValue;
         private int _lastDisplayedExpToNext = int.MinValue;
@@ -313,11 +314,27 @@ namespace Game.HotUpdate
                 : $"{cur} / {Mathf.Max(0, reserveAmmo)}";
         }
 
-        /// <summary>格式化血量文本（存活且大于 0 时向上取整，归零时为 0）。</summary>
-        public static string FormatHealthText(float currentHealth, float maxHealth)
+        /// <summary>格式化血量文本（无护盾为「当前 / 上限」，有护盾时将有效总血量显示为「当前+护盾 / 上限」）。</summary>
+        public static string FormatHealthText(float currentHealth, float maxHealth, float currentShield = 0f)
         {
             int max = Mathf.Max(1, Mathf.RoundToInt(maxHealth));
             int cur = currentHealth <= 0f ? 0 : Mathf.Min(max, Mathf.CeilToInt(currentHealth));
+            int shield = (currentHealth > 0f && currentShield > 0.0001f) ? Mathf.CeilToInt(currentShield) : 0;
+            int total = cur + shield;
+            return $"{total} / {max}";
+        }
+
+        /// <summary>格式化带富文本颜色的血量文本（有护盾时有效总血量数字显示为蓝色）。</summary>
+        public static string FormatHealthRichText(float currentHealth, float maxHealth, float currentShield = 0f)
+        {
+            int max = Mathf.Max(1, Mathf.RoundToInt(maxHealth));
+            int cur = currentHealth <= 0f ? 0 : Mathf.Min(max, Mathf.CeilToInt(currentHealth));
+            int shield = (currentHealth > 0f && currentShield > 0.0001f) ? Mathf.CeilToInt(currentShield) : 0;
+            if (shield > 0)
+            {
+                return $"<color=#5BC0FF>{cur + shield}</color> / {max}";
+            }
+
             return $"{cur} / {max}";
         }
 
@@ -594,17 +611,21 @@ namespace Game.HotUpdate
 
             int maxInt = Mathf.Max(1, Mathf.RoundToInt(safeMax));
             int curInt = currentHealth <= 0f ? 0 : Mathf.Min(maxInt, Mathf.CeilToInt(currentHealth));
+            float rawShield = (currentHealth > 0f && _boundHealth != null) ? _boundHealth.CurrentShield : 0f;
+            int shieldInt = rawShield > 0.0001f ? Mathf.CeilToInt(rawShield) : 0;
 
-            if (forceText || curInt != _lastDisplayedHealth || maxInt != _lastDisplayedMaxHealth)
+            if (forceText || curInt != _lastDisplayedHealth || maxInt != _lastDisplayedMaxHealth || shieldInt != _lastDisplayedShield)
             {
                 _lastDisplayedHealth = curInt;
                 _lastDisplayedMaxHealth = maxInt;
+                _lastDisplayedShield = shieldInt;
 
-                string plainHealth = FormatHealthText(currentHealth, safeMax);
+                string plainHealth = FormatHealthText(currentHealth, safeMax, rawShield);
                 _displayedHealthPlainText = plainHealth;
                 if (_healthValueText != null)
                 {
-                    _healthValueText.text = plainHealth;
+                    _healthValueText.richText = true;
+                    _healthValueText.text = FormatHealthRichText(currentHealth, safeMax, rawShield);
                 }
             }
         }

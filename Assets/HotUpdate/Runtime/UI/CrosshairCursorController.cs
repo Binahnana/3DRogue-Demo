@@ -40,6 +40,19 @@ namespace Game.HotUpdate
         /// <summary>准星图像当前是否可见。</summary>
         public bool IsCrosshairVisible => _crosshairImage != null && _crosshairImage.enabled;
 
+        /// <summary>系统鼠标指针当前是否由本控制器应用为隐藏状态。</summary>
+        public bool IsSystemCursorHidden => _isSystemCursorAppliedHidden;
+
+        /// <summary>
+        /// 统一恢复系统默认鼠标指针（清除隐藏光标贴图、显示指针并解除锁定），供各类菜单打开与切场时调用。
+        /// </summary>
+        public static void RestoreDefaultSystemCursor()
+        {
+            Cursor.SetCursor(null, Vector2.zero, CursorMode.Auto);
+            Cursor.visible = true;
+            Cursor.lockState = CursorLockMode.None;
+        }
+
         private bool _pendingBringToFront;
 
         private void Awake()
@@ -287,6 +300,8 @@ namespace Game.HotUpdate
 
         private void ApplyCursorState()
         {
+            CaptureCursorState();
+
             if (_hideSystemCursor)
             {
                 Cursor.visible = false;
@@ -302,19 +317,31 @@ namespace Game.HotUpdate
 
         private void RestoreCursorState()
         {
-            if (!_cursorStateCaptured)
+            if (!_cursorStateCaptured && !_isSystemCursorAppliedHidden)
             {
                 return;
             }
 
-            if (_isSystemCursorAppliedHidden)
+            if (_isSystemCursorAppliedHidden || _hideSystemCursor)
             {
                 Cursor.SetCursor(null, Vector2.zero, CursorMode.Auto);
                 _isSystemCursorAppliedHidden = false;
+                Cursor.visible = true;
+            }
+            else
+            {
+                Cursor.visible = _previousCursorVisible;
             }
 
-            Cursor.visible = _previousCursorVisible;
-            Cursor.lockState = _previousCursorLockState;
+            if (_confineCursor)
+            {
+                Cursor.lockState = CursorLockMode.None;
+            }
+            else if (_cursorStateCaptured)
+            {
+                Cursor.lockState = _previousCursorLockState;
+            }
+
             _cursorStateCaptured = false;
         }
     }

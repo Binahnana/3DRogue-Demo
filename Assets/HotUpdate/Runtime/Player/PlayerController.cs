@@ -183,6 +183,11 @@ namespace Game.HotUpdate
             {
                 gameObject.AddComponent<PlayerVisibilityIndicator>();
             }
+
+            if (GetComponent<PlayerVisionLight>() == null)
+            {
+                gameObject.AddComponent<PlayerVisionLight>();
+            }
         }
 
         private void OnEnable()

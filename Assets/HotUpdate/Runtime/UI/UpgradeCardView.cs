@@ -16,31 +16,31 @@ namespace Game.HotUpdate
 
         public event CardClickedHandler OnCardClicked;
 
-        // 统一科幻青灰切角玻璃风格，通过基底染色与顶条色区分稀有度。
-        private static readonly Color CommonAccent = new Color(0.494f, 0.788f, 0.839f, 1f);    // #7EC9D6
-        private static readonly Color CommonBg = new Color(0.110f, 0.250f, 0.300f, 0.92f);
-        private static readonly Color CommonGlow = new Color(0.482f, 0.914f, 0.969f, 0.14f);
-        private static readonly Color CommonKeyBg = new Color(0.160f, 0.360f, 0.420f, 1f);
+        // 统一暗金末日工业风：烟熏黑铁基底，靠边框/顶条/高光拉开普通与金卡、红卡的仪式感。
+        private static readonly Color CommonAccent = new Color(0.620f, 0.560f, 0.460f, 1f);    // 钝铁灰铜
+        private static readonly Color CommonBg = new Color(0.115f, 0.102f, 0.086f, 0.94f);
+        private static readonly Color CommonGlow = new Color(0.720f, 0.620f, 0.460f, 0.10f);
+        private static readonly Color CommonKeyBg = new Color(0.240f, 0.205f, 0.165f, 1f);
 
-        private static readonly Color RareAccent = new Color(0.220f, 0.820f, 1.000f, 1f);      // #38D1FF
-        private static readonly Color RareBg = new Color(0.080f, 0.270f, 0.390f, 0.94f);
-        private static readonly Color RareGlow = new Color(0.220f, 0.820f, 1.000f, 0.18f);
-        private static readonly Color RareKeyBg = new Color(0.080f, 0.450f, 0.650f, 1f);
+        private static readonly Color RareAccent = new Color(0.320f, 0.720f, 0.960f, 1f);      // 工业冷钢蓝
+        private static readonly Color RareBg = new Color(0.085f, 0.145f, 0.205f, 0.95f);
+        private static readonly Color RareGlow = new Color(0.320f, 0.720f, 0.960f, 0.18f);
+        private static readonly Color RareKeyBg = new Color(0.120f, 0.320f, 0.480f, 1f);
 
-        private static readonly Color EpicAccent = new Color(0.753f, 0.518f, 0.988f, 1f);      // #C084FC
-        private static readonly Color EpicBg = new Color(0.210f, 0.120f, 0.310f, 0.94f);
-        private static readonly Color EpicGlow = new Color(0.753f, 0.518f, 0.988f, 0.20f);
-        private static readonly Color EpicKeyBg = new Color(0.420f, 0.180f, 0.620f, 1f);
+        private static readonly Color EpicAccent = new Color(0.780f, 0.520f, 0.980f, 1f);      // 史诗紫晶
+        private static readonly Color EpicBg = new Color(0.180f, 0.100f, 0.250f, 0.95f);
+        private static readonly Color EpicGlow = new Color(0.780f, 0.520f, 0.980f, 0.24f);
+        private static readonly Color EpicKeyBg = new Color(0.380f, 0.160f, 0.540f, 1f);
 
-        private static readonly Color LegendaryAccent = new Color(0.984f, 0.784f, 0.259f, 1f); // #FBC842
-        private static readonly Color LegendaryBg = new Color(0.240f, 0.200f, 0.110f, 0.95f);
-        private static readonly Color LegendaryGlow = new Color(1.000f, 0.850f, 0.420f, 0.24f);
-        private static readonly Color LegendaryKeyBg = new Color(0.580f, 0.400f, 0.080f, 1f);
+        private static readonly Color LegendaryAccent = new Color(0.984f, 0.784f, 0.259f, 1f); // 鎏金传说 #FBC842
+        private static readonly Color LegendaryBg = new Color(0.260f, 0.195f, 0.080f, 0.96f);
+        private static readonly Color LegendaryGlow = new Color(1.000f, 0.830f, 0.340f, 0.30f);
+        private static readonly Color LegendaryKeyBg = new Color(0.580f, 0.390f, 0.060f, 1f);
 
-        private static readonly Color MythicAccent = new Color(0.965f, 0.365f, 0.435f, 1f);    // #F65D6F
-        private static readonly Color MythicBg = new Color(0.280f, 0.110f, 0.160f, 0.95f);
-        private static readonly Color MythicGlow = new Color(1.000f, 0.420f, 0.480f, 0.26f);
-        private static readonly Color MythicKeyBg = new Color(0.624f, 0.071f, 0.224f, 1f);
+        private static readonly Color MythicAccent = new Color(0.965f, 0.310f, 0.360f, 1f);    // 绯红神话 #F64F5C
+        private static readonly Color MythicBg = new Color(0.300f, 0.090f, 0.120f, 0.97f);
+        private static readonly Color MythicGlow = new Color(1.000f, 0.380f, 0.420f, 0.34f);
+        private static readonly Color MythicKeyBg = new Color(0.640f, 0.070f, 0.180f, 1f);
 
         [Header("交互与容器组件")]
         [SerializeField] private Button _button;

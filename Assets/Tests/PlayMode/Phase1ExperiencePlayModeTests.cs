@@ -369,21 +369,34 @@ namespace Game.Tests.PlayMode
             Assert.GreaterOrEqual(deathMenu.AccurateKillCount, 1, "胜利结算应计入 Boss 击杀数。");
         }
 
-        [UnityTest]
-        public IEnumerator CrosshairCursor_DisablingController_HidesRawImage_AndReenablingRestoresIt()
+        private static void InvokePrivateMethod(object target, string methodName, params object[] args)
+        {
+            var method = target.GetType().GetMethod(methodName, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Assert.IsNotNull(method, $"未找到方法 {target.GetType().Name}.{methodName}");
+            method.Invoke(target, args);
+        }
+
+        private CrosshairCursorController CreateTestCrosshairRig(out RawImage rawImage)
         {
             var canvasGo = Track(new GameObject("TestCrosshairCanvas", typeof(RectTransform), typeof(Canvas)));
             canvasGo.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
 
             var crosshairGo = new GameObject("CrosshairCursor", typeof(RectTransform), typeof(RawImage));
             crosshairGo.transform.SetParent(canvasGo.transform, false);
-            var rawImage = crosshairGo.GetComponent<RawImage>();
+            rawImage = crosshairGo.GetComponent<RawImage>();
 
             Texture2D tex = Track(new Texture2D(4, 4, TextureFormat.RGBA32, false));
             tex.Apply(false, false);
 
             var ctrl = crosshairGo.AddComponent<CrosshairCursorController>();
             ctrl.SetCrosshair(tex);
+            return ctrl;
+        }
+
+        [UnityTest]
+        public IEnumerator CrosshairCursor_DisablingController_HidesRawImage_AndReenablingRestoresIt()
+        {
+            var ctrl = CreateTestCrosshairRig(out var rawImage);
             yield return null;
 
             Assert.IsTrue(ctrl.IsCrosshairVisible, "启用且绑定贴图时准星应可见。");
@@ -396,6 +409,133 @@ namespace Game.Tests.PlayMode
             ctrl.enabled = true;
             Assert.IsTrue(ctrl.IsCrosshairVisible, "重新启用准星控制器后 IsCrosshairVisible 应恢复为 true。");
             Assert.IsTrue(rawImage.enabled, "重新启用准星控制器后 RawImage 应恢复启用。");
+        }
+
+        [UnityTest]
+        public IEnumerator CrosshairCursor_FocusLossAndRegain_ThenDisable_RestoresVisibleSystemCursor()
+        {
+            var ctrl = CreateTestCrosshairRig(out _);
+            yield return null;
+
+            InvokePrivateMethod(ctrl, "OnApplicationFocus", false);
+            Assert.IsTrue(Cursor.visible, "失焦后系统鼠标应恢复可见。");
+            Assert.IsFalse(ctrl.IsSystemCursorHidden, "失焦后 IsSystemCursorHidden 应为 false。");
+
+            InvokePrivateMethod(ctrl, "OnApplicationFocus", true);
+            Assert.IsTrue(ctrl.IsSystemCursorHidden, "重新获焦后准星应再次隐藏系统鼠标。");
+            Assert.IsFalse(Cursor.visible, "重新获焦后 Cursor.visible 应为 false。");
+
+            ctrl.enabled = false;
+            Assert.IsTrue(Cursor.visible, "失焦并重获焦后禁用准星，系统鼠标仍应恢复可见。");
+            Assert.AreEqual(CursorLockMode.None, Cursor.lockState, "禁用准星后光标锁定状态应为 None。");
+            Assert.IsFalse(ctrl.IsSystemCursorHidden, "禁用准星后 IsSystemCursorHidden 应为 false。");
+            Assert.IsFalse(ctrl.IsCrosshairVisible, "禁用准星后 IsCrosshairVisible 应为 false。");
+        }
+
+        [UnityTest]
+        public IEnumerator CrosshairCursor_EnabledWhileCursorHidden_StillRestoresVisibleOnDisable()
+        {
+            Cursor.visible = false;
+            Cursor.lockState = CursorLockMode.None;
+
+            var ctrl = CreateTestCrosshairRig(out _);
+            yield return null;
+
+            Assert.IsTrue(ctrl.IsSystemCursorHidden, "准星启用后应接管并隐藏系统鼠标。");
+
+            ctrl.enabled = false;
+            Assert.IsTrue(Cursor.visible, "即使启用前系统鼠标恰好为隐藏态，禁用准星后也必须恢复可见。");
+            Assert.IsFalse(ctrl.IsSystemCursorHidden, "禁用准星后 IsSystemCursorHidden 应为 false。");
+        }
+
+        [UnityTest]
+        public IEnumerator UtilityMenu_OpenAndClose_ShowsSystemCursorEvenAfterFocusCycle_AndRestoresCrosshair()
+        {
+            var (_, _, _, _, _, upgradeState) = CreatePlayerRig(Vector3.zero);
+            var crosshair = CreateTestCrosshairRig(out _);
+            yield return null;
+
+            // 模拟切屏失焦再切回游戏
+            InvokePrivateMethod(crosshair, "OnApplicationFocus", false);
+            InvokePrivateMethod(crosshair, "OnApplicationFocus", true);
+            Assert.IsTrue(crosshair.IsSystemCursorHidden);
+            Assert.IsFalse(Cursor.visible);
+
+            HudUtilityMenuController utilityMenu = HudUtilityMenuFactory.CreateOrFind();
+            // 故意传 null 验证兜底查找场景中的 CrosshairCursorController
+            utilityMenu.Bind(upgradeState, null, null, null, null, null);
+            yield return null;
+
+            utilityMenu.OpenMenu(HudUtilityMenuController.TabSettings);
+            yield return null;
+
+            Assert.IsFalse(crosshair.enabled, "打开设置菜单后准星控制器应被禁用。");
+            Assert.IsFalse(crosshair.IsCrosshairVisible, "打开设置菜单后准星贴图应隐藏。");
+            Assert.IsFalse(crosshair.IsSystemCursorHidden, "打开设置菜单后系统鼠标隐藏标记应清除。");
+            Assert.IsTrue(Cursor.visible, "打开设置菜单后系统鼠标应可见。");
+            Assert.AreEqual(CursorLockMode.None, Cursor.lockState, "打开设置菜单后系统鼠标应未锁定。");
+
+            utilityMenu.SwitchTab(HudUtilityMenuController.TabBuild);
+            yield return null;
+
+            Assert.IsFalse(crosshair.enabled, "切到构筑页签后准星仍应保持禁用。");
+            Assert.IsTrue(Cursor.visible, "切到构筑页签后系统鼠标仍应可见。");
+
+            utilityMenu.CloseMenu();
+            yield return null;
+
+            Assert.IsTrue(crosshair.enabled, "关闭菜单后准星控制器应重新启用。");
+            Assert.IsTrue(crosshair.IsCrosshairVisible, "关闭菜单后准星贴图应恢复可见。");
+            Assert.IsTrue(crosshair.IsSystemCursorHidden, "关闭菜单后应恢复隐藏系统鼠标。");
+        }
+
+        [UnityTest]
+        public IEnumerator LevelUpAndDeathMenu_WhenOpened_ShowSystemCursorAndDisableCrosshair()
+        {
+            var (playerGo, playerCtrl, health, exp, _, upgradeState) = CreatePlayerRig(Vector3.zero);
+            var (enemySpawner, waveSpawner) = CreateSpawnerRig(playerGo, playerCtrl, exp, includeEliteAndBoss: false);
+            var crosshair = CreateTestCrosshairRig(out _);
+            yield return null;
+
+            // 先制造一次失焦/获焦循环
+            InvokePrivateMethod(crosshair, "OnApplicationFocus", false);
+            InvokePrivateMethod(crosshair, "OnApplicationFocus", true);
+            Assert.IsTrue(crosshair.IsSystemCursorHidden);
+
+            // 1. 升级三选一面板打开时隐藏准星并显示系统鼠标，选完恢复准星
+            GameObject flowGo = Track(new GameObject("TestCursorLevelUpFlow"));
+            var levelUpFlow = flowGo.AddComponent<LevelUpFlowController>();
+            levelUpFlow.Bind(exp, health, upgradeState, null, waveSpawner, enemySpawner, null, null);
+
+            exp.AddExperience(exp.ExpToNextLevel);
+            yield return null;
+
+            Assert.IsTrue(levelUpFlow.IsSelectionActive, "升级后应打开选卡面板。");
+            Assert.IsFalse(crosshair.enabled, "升级面板打开时准星控制器应禁用。");
+            Assert.IsFalse(crosshair.IsCrosshairVisible, "升级面板打开时准星贴图应隐藏。");
+            Assert.IsFalse(crosshair.IsSystemCursorHidden, "升级面板打开时系统鼠标隐藏标记应清除。");
+            Assert.IsTrue(Cursor.visible, "升级面板打开时系统鼠标应可见。");
+            Assert.AreEqual(CursorLockMode.None, Cursor.lockState, "升级面板打开时鼠标应未锁定。");
+
+            InvokePrivateMethod(levelUpFlow, "HandleCardSelected", 0);
+            yield return null;
+
+            Assert.IsFalse(levelUpFlow.IsSelectionActive, "选完升级卡后选卡流程应结束。");
+            Assert.IsTrue(crosshair.enabled, "选完升级卡后准星控制器应恢复启用。");
+            Assert.IsTrue(crosshair.IsSystemCursorHidden, "选完升级卡后应恢复隐藏系统鼠标。");
+
+            // 2. 死亡结算面板打开时禁用准星并显示系统鼠标
+            DeathMenuController deathMenu = DeathMenuFactory.CreateOrFind();
+            deathMenu.Bind(health, exp, null, waveSpawner, enemySpawner, null, upgradeState);
+            InvokePrivateMethod(deathMenu, "OpenDeathMenu");
+            yield return null;
+
+            Assert.IsTrue(deathMenu.IsOpen, "死亡结算面板应处于打开状态。");
+            Assert.IsFalse(crosshair.enabled, "死亡结算打开时准星控制器应禁用。");
+            Assert.IsFalse(crosshair.IsCrosshairVisible, "死亡结算打开时准星贴图应隐藏。");
+            Assert.IsFalse(crosshair.IsSystemCursorHidden, "死亡结算打开时系统鼠标隐藏标记应清除。");
+            Assert.IsTrue(Cursor.visible, "死亡结算打开时系统鼠标应可见。");
+            Assert.AreEqual(CursorLockMode.None, Cursor.lockState, "死亡结算打开时鼠标应未锁定。");
         }
 
         [UnityTest]

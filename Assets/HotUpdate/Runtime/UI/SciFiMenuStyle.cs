@@ -8,18 +8,18 @@ namespace Game.HotUpdate
     /// </summary>
     public static class SciFiMenuStyle
     {
-        // 核心配色（对齐参考图：暗青透明底、发光冰青描边与文字）
-        public static readonly Color BackdropColor = new Color(0.016f, 0.039f, 0.055f, 0.72f);    // #040A0E
-        public static readonly Color PanelFillTint = Color.white;                                  // 保留纹理本身暗青玻璃底色
-        public static readonly Color TitleColor = new Color(0.710f, 0.965f, 1.000f, 1f);           // #B5F6FF
-        public static readonly Color LabelColor = new Color(0.494f, 0.788f, 0.839f, 1f);           // #7EC9D6
-        public static readonly Color BodyColor = new Color(0.824f, 0.957f, 0.980f, 1f);            // #D2F4FA
-        public static readonly Color MutedColor = new Color(0.380f, 0.590f, 0.640f, 1f);           // #6196A3
-        public static readonly Color AccentCyan = new Color(0.482f, 0.914f, 0.969f, 1f);           // #7BE9F7
-        public static readonly Color AccentGold = new Color(0.984f, 0.784f, 0.259f, 1f);           // #FBC842
-        public static readonly Color DangerColor = new Color(0.965f, 0.365f, 0.435f, 1f);          // #F65D6F
-        public static readonly Color ButtonHoverTint = new Color(1.18f, 1.24f, 1.26f, 1f);
-        public static readonly Color ButtonActiveTint = new Color(0.78f, 0.86f, 0.90f, 1f);
+        // 核心配色（统一暗金末日工业风：烟熏黑铁底、暗金/黄铜描边与暖象牙白文字）
+        public static readonly Color BackdropColor = new Color(0.031f, 0.025f, 0.020f, 0.84f);    // #080605
+        public static readonly Color PanelFillTint = Color.white;                                  // 保留纹理本身黑铁暗金底色
+        public static readonly Color TitleColor = new Color(0.957f, 0.902f, 0.784f, 1f);           // #F4E6C8 暖象牙白
+        public static readonly Color LabelColor = new Color(0.761f, 0.659f, 0.486f, 1f);           // #C2A87C 暗金标签
+        public static readonly Color BodyColor = new Color(0.898f, 0.855f, 0.776f, 1f);            // #E5DAC6 柔和正文
+        public static readonly Color MutedColor = new Color(0.510f, 0.443f, 0.345f, 1f);           // #827158 锈铜弱字
+        public static readonly Color AccentCyan = new Color(0.898f, 0.663f, 0.255f, 1f);           // #E5A941 工业亮金（兼容旧调用）
+        public static readonly Color AccentGold = new Color(0.984f, 0.784f, 0.259f, 1f);           // #FBC842 鎏金高亮
+        public static readonly Color DangerColor = new Color(0.902f, 0.329f, 0.278f, 1f);          // #E65447 铁锈警示红
+        public static readonly Color ButtonHoverTint = new Color(1.22f, 1.15f, 1.00f, 1f);
+        public static readonly Color ButtonActiveTint = new Color(0.78f, 0.72f, 0.62f, 1f);
 
         private static Texture2D s_panelTex;
         private static Sprite s_panelSprite;
@@ -60,7 +60,7 @@ namespace Game.HotUpdate
             }
         }
 
-        /// <summary>切角暗青玻璃主面板 Sprite（左上、右下 45° 切角 + 双层描边）。</summary>
+        /// <summary>切角黑铁暗金主面板 Sprite（左上、右下 45° 切角 + 双层金属描边）。</summary>
         public static Sprite PanelSprite
         {
             get
@@ -71,11 +71,11 @@ namespace Game.HotUpdate
                         size: 96,
                         chamferTL: 18,
                         chamferBR: 18,
-                        fillTop: new Color(0.11f, 0.25f, 0.30f, 0.88f),
-                        fillBottom: new Color(0.05f, 0.14f, 0.18f, 0.92f),
-                        outerBorder: new Color(0.02f, 0.06f, 0.08f, 0.95f),
-                        innerBorder: new Color(0.36f, 0.65f, 0.71f, 0.95f),
-                        innerHighlight: new Color(0.55f, 0.90f, 0.96f, 0.25f),
+                        fillTop: new Color(0.115f, 0.098f, 0.078f, 0.94f),
+                        fillBottom: new Color(0.055f, 0.047f, 0.039f, 0.97f),
+                        outerBorder: new Color(0.02f, 0.015f, 0.01f, 0.98f),
+                        innerBorder: new Color(0.68f, 0.52f, 0.25f, 0.92f),
+                        innerHighlight: new Color(0.95f, 0.78f, 0.42f, 0.22f),
                         outerThickness: 2f,
                         innerThickness: 2f);
                     s_panelSprite = Sprite.Create(s_panelTex, new Rect(0, 0, 96, 96), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(24, 24, 24, 24));
@@ -85,7 +85,7 @@ namespace Game.HotUpdate
             }
         }
 
-        /// <summary>切角科幻按钮 Sprite（暗青立体渐变 + 冰青内发光边框）。</summary>
+        /// <summary>切角暗金工业按钮 Sprite（烟熏铁灰渐变 + 黄铜内发光边框）。</summary>
         public static Sprite ButtonSprite
         {
             get
@@ -96,11 +96,11 @@ namespace Game.HotUpdate
                         size: 64,
                         chamferTL: 12,
                         chamferBR: 12,
-                        fillTop: new Color(0.13f, 0.31f, 0.36f, 0.92f),
-                        fillBottom: new Color(0.04f, 0.13f, 0.16f, 0.96f),
-                        outerBorder: new Color(0.01f, 0.04f, 0.06f, 1.0f),
-                        innerBorder: new Color(0.45f, 0.82f, 0.88f, 0.95f),
-                        innerHighlight: new Color(0.68f, 0.96f, 1.00f, 0.30f),
+                        fillTop: new Color(0.165f, 0.138f, 0.105f, 0.95f),
+                        fillBottom: new Color(0.070f, 0.058f, 0.046f, 0.98f),
+                        outerBorder: new Color(0.015f, 0.012f, 0.008f, 1.0f),
+                        innerBorder: new Color(0.76f, 0.58f, 0.27f, 0.94f),
+                        innerHighlight: new Color(0.98f, 0.82f, 0.46f, 0.26f),
                         outerThickness: 2f,
                         innerThickness: 1.5f);
                     s_buttonSprite = Sprite.Create(s_buttonTex, new Rect(0, 0, 64, 64), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(18, 18, 18, 18));
@@ -110,7 +110,7 @@ namespace Game.HotUpdate
             }
         }
 
-        /// <summary>子卡片切角玻璃 Sprite（中性亮度，方便通过 Image.color 按稀有度或状态染色）。</summary>
+        /// <summary>子卡片切角工业金属 Sprite（中性暖灰亮度，方便通过 Image.color 按稀有度或状态染色）。</summary>
         public static Sprite CardSprite
         {
             get
@@ -121,11 +121,11 @@ namespace Game.HotUpdate
                         size: 64,
                         chamferTL: 10,
                         chamferBR: 10,
-                        fillTop: new Color(0.75f, 0.88f, 0.92f, 0.92f),
-                        fillBottom: new Color(0.52f, 0.66f, 0.72f, 0.95f),
-                        outerBorder: new Color(0.08f, 0.14f, 0.17f, 0.95f),
-                        innerBorder: new Color(0.95f, 0.98f, 1.00f, 0.85f),
-                        innerHighlight: new Color(1.00f, 1.00f, 1.00f, 0.25f),
+                        fillTop: new Color(0.84f, 0.80f, 0.74f, 0.95f),
+                        fillBottom: new Color(0.56f, 0.52f, 0.46f, 0.97f),
+                        outerBorder: new Color(0.09f, 0.07f, 0.05f, 0.98f),
+                        innerBorder: new Color(0.96f, 0.86f, 0.66f, 0.88f),
+                        innerHighlight: new Color(1.00f, 0.92f, 0.74f, 0.22f),
                         outerThickness: 1.5f,
                         innerThickness: 1.5f);
                     s_cardSprite = Sprite.Create(s_cardTex, new Rect(0, 0, 64, 64), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(16, 16, 16, 16));
@@ -142,7 +142,7 @@ namespace Game.HotUpdate
             {
                 if (s_sliderTrackSprite == null)
                 {
-                    s_sliderTrackTex = CreatePillTexture(32, 16, new Color(0.03f, 0.09f, 0.12f, 0.90f), new Color(0.24f, 0.48f, 0.54f, 0.65f), 1.5f);
+                    s_sliderTrackTex = CreatePillTexture(32, 16, new Color(0.05f, 0.04f, 0.03f, 0.94f), new Color(0.52f, 0.39f, 0.20f, 0.72f), 1.5f);
                     s_sliderTrackSprite = Sprite.Create(s_sliderTrackTex, new Rect(0, 0, 32, 16), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(8, 0, 8, 0));
                 }
 
@@ -150,14 +150,14 @@ namespace Game.HotUpdate
             }
         }
 
-        /// <summary>发光冰青滑条填充 Sprite。</summary>
+        /// <summary>鎏金工业滑条填充 Sprite。</summary>
         public static Sprite SliderFillSprite
         {
             get
             {
                 if (s_sliderFillSprite == null)
                 {
-                    s_sliderFillTex = CreatePillTexture(32, 16, new Color(0.62f, 0.93f, 0.98f, 1f), new Color(0.84f, 0.99f, 1f, 0.95f), 1.0f);
+                    s_sliderFillTex = CreatePillTexture(32, 16, new Color(0.86f, 0.63f, 0.22f, 1f), new Color(0.99f, 0.83f, 0.45f, 0.95f), 1.0f);
                     s_sliderFillSprite = Sprite.Create(s_sliderFillTex, new Rect(0, 0, 32, 16), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(8, 0, 8, 0));
                 }
 

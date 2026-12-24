@@ -417,9 +417,10 @@ namespace Game.Tests.PlayMode
             rig.HealthText.ForceMeshUpdate();
 
             Assert.IsTrue(rig.HealthText.richText, "绑定玩家后，血量文本必须自动开启 richText。");
-            Assert.AreEqual("100 / 100", rig.Controller.DisplayedHealthText, "血量文本应保持纯净的当前 / 上限格式，不拼接护盾数值。");
+            Assert.AreEqual("125 / 100", rig.Controller.DisplayedHealthText, "有 25 点护盾时，血量文本应显示有效总血量 125 / 100。");
             string parsed = rig.HealthText.GetParsedText();
-            Assert.IsFalse(parsed.Contains("+25"), $"血量文本不应再拼接 +25 护盾数值: '{parsed}'");
+            Assert.IsTrue(parsed.Contains("125"), $"解析后的血量文本应显示 125: '{parsed}'");
+            Assert.IsTrue(rig.HealthText.text.Contains("<color=#5BC0FF>125</color>"), $"血量总值 125 应使用蓝色富文本标签: '{rig.HealthText.text}'");
             Assert.IsFalse(parsed.Contains("<color"), $"解析后的血量文本不应显示原始 <color 标签: '{parsed}'");
             Assert.IsFalse(parsed.Contains("</color>"), $"解析后的血量文本不应显示原始 </color> 标签: '{parsed}'");
 

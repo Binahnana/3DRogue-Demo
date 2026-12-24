@@ -85,14 +85,15 @@ namespace Game.HotUpdate
         private readonly StringBuilder _statsBuilder = new StringBuilder(384);
 
         private bool _isOpen;
+        private bool _openedDuringLevelUp;
         private int _activeTab = TabBuild;
         private bool _didPauseTimeScale;
         private float _previousTimeScale = 1f;
         private bool _previousInputEnabled = true;
         private bool _previousCrosshairEnabled = true;
 
-        private static readonly Color ActiveTabBg = Color.white;
-        private static readonly Color InactiveTabBg = new Color(0.62f, 0.72f, 0.76f, 0.78f);
+        private static readonly Color ActiveTabBg = new Color(0.984f, 0.784f, 0.259f, 1f);     // 鎏金高亮选中
+        private static readonly Color InactiveTabBg = new Color(0.240f, 0.200f, 0.155f, 0.82f); // 暗铁未选中
         private static readonly Color EvolvedBorder = new Color(0.965f, 0.365f, 0.435f, 1f);   // #F65D6F
         private static readonly Color ReadyBorder = new Color(0.753f, 0.518f, 0.988f, 1f);     // #C084FC
         private static readonly Color ProgressBorder = new Color(0.220f, 0.820f, 1.000f, 0.88f);
@@ -125,6 +126,11 @@ namespace Game.HotUpdate
 
         private void Update()
         {
+            if (_isOpen)
+            {
+                EnsureMenuCursorVisible();
+            }
+
             Keyboard keyboard = Keyboard.current;
             if (keyboard == null || IsDeathMenuActive())
             {
@@ -143,11 +149,6 @@ namespace Game.HotUpdate
                     {
                         SwitchTab(TabBuild);
                     }
-                    return;
-                }
-
-                if (_levelUpFlow != null && _levelUpFlow.IsSelectionActive)
-                {
                     return;
                 }
 
@@ -173,6 +174,15 @@ namespace Game.HotUpdate
             }
 
             OpenMenu(TabSettings);
+        }
+
+        private void OnApplicationFocus(bool hasFocus)
+        {
+            if (hasFocus && _isOpen)
+            {
+                EnsureMenuCursorVisible();
+                CrosshairCursorController.RestoreDefaultSystemCursor();
+            }
         }
 
         private void OnDisable()
@@ -284,17 +294,17 @@ namespace Game.HotUpdate
                 return;
             }
 
-            if (_levelUpFlow != null && _levelUpFlow.IsSelectionActive)
-            {
-                return;
-            }
-
             bool wasClosed = !_isOpen;
+            bool duringLevelUp = _levelUpFlow != null && _levelUpFlow.IsSelectionActive;
             _isOpen = true;
 
             if (wasClosed)
             {
-                EnterPausedState();
+                _openedDuringLevelUp = duringLevelUp;
+                if (!duringLevelUp)
+                {
+                    EnterPausedState();
+                }
             }
 
             SetMenuVisible(true);
@@ -309,9 +319,14 @@ namespace Game.HotUpdate
                 return;
             }
 
+            bool wasDuringLevelUp = _openedDuringLevelUp;
+            _openedDuringLevelUp = false;
             _isOpen = false;
             SetMenuVisible(false);
-            ExitPausedState();
+            if (!wasDuringLevelUp)
+            {
+                ExitPausedState();
+            }
         }
 
         /// <summary>切换当前标签页（0=合成说明，1=游戏设置，2=当前构筑）。</summary>
@@ -394,10 +409,15 @@ namespace Game.HotUpdate
         /// <summary>返回主菜单场景。</summary>
         public void ReturnToMainMenu()
         {
-            CloseMenu();
+            _isOpen = false;
+            SetMenuVisible(false);
+            _didPauseTimeScale = false;
             Time.timeScale = 1f;
-            Cursor.visible = true;
-            Cursor.lockState = CursorLockMode.None;
+            if (_crosshairCursor != null)
+            {
+                _crosshairCursor.enabled = false;
+            }
+            CrosshairCursorController.RestoreDefaultSystemCursor();
 
             if (HotUpdateBootstrap.Instance != null)
             {
@@ -935,6 +955,21 @@ namespace Game.HotUpdate
             }
         }
 
+        private void EnsureMenuCursorVisible()
+        {
+            if (_crosshairCursor != null && _crosshairCursor.enabled)
+            {
+                _crosshairCursor.enabled = false;
+                CrosshairCursorController.RestoreDefaultSystemCursor();
+                return;
+            }
+
+            if (!Cursor.visible || Cursor.lockState != CursorLockMode.None)
+            {
+                CrosshairCursorController.RestoreDefaultSystemCursor();
+            }
+        }
+
         private void EnterPausedState()
         {
             if (!_didPauseTimeScale)
@@ -960,15 +995,18 @@ namespace Game.HotUpdate
                 _inputHandler.InputEnabled = false;
             }
 
+            if (_crosshairCursor == null)
+            {
+                _crosshairCursor = FindFirstObjectByType<CrosshairCursorController>();
+            }
+
             if (_crosshairCursor != null)
             {
                 _previousCrosshairEnabled = _crosshairCursor.enabled;
                 _crosshairCursor.enabled = false;
             }
-            else
-            {
-                Cursor.visible = true;
-            }
+
+            CrosshairCursorController.RestoreDefaultSystemCursor();
         }
 
         private void ExitPausedState()
@@ -994,7 +1032,10 @@ namespace Game.HotUpdate
                 _inputHandler.InputEnabled = _previousInputEnabled;
             }
 
-            if (_crosshairCursor != null && _crosshairCursor.gameObject.activeInHierarchy)
+            if (!IsDeathMenuActive() &&
+                (_levelUpFlow == null || !_levelUpFlow.IsSelectionActive) &&
+                _crosshairCursor != null &&
+                _crosshairCursor.gameObject.activeInHierarchy)
             {
                 _crosshairCursor.enabled = _previousCrosshairEnabled;
             }
