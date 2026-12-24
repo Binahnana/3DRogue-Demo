@@ -37,6 +37,9 @@ namespace Game.HotUpdate
         /// <summary>当前准星逻辑尺寸（Canvas 参考分辨率像素）。</summary>
         public Vector2 CrosshairSize => _crosshairSize;
 
+        /// <summary>准星图像当前是否可见。</summary>
+        public bool IsCrosshairVisible => _crosshairImage != null && _crosshairImage.enabled;
+
         private bool _pendingBringToFront;
 
         private void Awake()
@@ -71,6 +74,11 @@ namespace Game.HotUpdate
 
         private void OnDisable()
         {
+            if (_crosshairImage != null)
+            {
+                _crosshairImage.enabled = false;
+            }
+
             RestoreCursorState();
         }
 
@@ -93,10 +101,20 @@ namespace Game.HotUpdate
 
             if (hasFocus)
             {
+                if (_crosshairImage != null)
+                {
+                    _crosshairImage.enabled = _crosshairImage.texture != null;
+                }
+
                 ApplyCursorState();
             }
             else
             {
+                if (_crosshairImage != null)
+                {
+                    _crosshairImage.enabled = false;
+                }
+
                 RestoreCursorState();
             }
         }

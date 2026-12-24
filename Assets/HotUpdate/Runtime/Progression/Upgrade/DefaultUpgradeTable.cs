@@ -3,11 +3,11 @@ using System.Collections.Generic;
 namespace Game.HotUpdate
 {
     /// <summary>
-    /// 默认肉鸽升级词条静态配置表（含基础、DoT 元素、风险收益与 8 套双前置传说觉醒）。
+    /// 默认肉鸽升级词条静态配置表（含基础、DoT 元素、风险收益与 9 套双前置神话觉醒）。
     /// </summary>
     public static class DefaultUpgradeTable
     {
-        private static readonly List<UpgradeDefinition> s_definitions = new List<UpgradeDefinition>(32)
+        private static readonly List<UpgradeDefinition> s_definitions = new List<UpgradeDefinition>(40)
         {
             new UpgradeDefinition(
                 id: UpgradeId.ExpandedMagazine,
@@ -34,7 +34,7 @@ namespace Game.HotUpdate
             new UpgradeDefinition(
                 id: UpgradeId.FieldBandage,
                 title: "应急绷带",
-                description: "立即回复 <color=#4ADE80>35%</color> 最大生命值。",
+                description: "立即回复 <color=#4ADE80>35%</color> 最大生命值；<color=#38BDF8>溢出治疗等量转化为临时护盾</color>（上限 50% 最大生命）。",
                 category: UpgradeCategory.Survival,
                 rarity: UpgradeRarity.Common,
                 maxStacks: 0,
@@ -104,7 +104,7 @@ namespace Game.HotUpdate
                 category: UpgradeCategory.Special,
                 rarity: UpgradeRarity.Rare,
                 maxStacks: 3,
-                baseWeight: 55,
+                baseWeight: 72,
                 requiredUpgradeId: 0,
                 magnitudePerStack: 1f),
 
@@ -115,7 +115,7 @@ namespace Game.HotUpdate
                 category: UpgradeCategory.Special,
                 rarity: UpgradeRarity.Epic,
                 maxStacks: 2,
-                baseWeight: 32,
+                baseWeight: 54,
                 requiredUpgradeId: 0,
                 magnitudePerStack: 1f),
 
@@ -159,7 +159,7 @@ namespace Game.HotUpdate
                 category: UpgradeCategory.Special,
                 rarity: UpgradeRarity.Epic,
                 maxStacks: 2,
-                baseWeight: 35,
+                baseWeight: 52,
                 requiredUpgradeId: 0,
                 magnitudePerStack: 1f),
 
@@ -169,9 +169,9 @@ namespace Game.HotUpdate
                 title: "燃烧弹头",
                 description: "命中附加<color=#FB923C>灼烧</color>：每秒造成 <color=#4ADE80>12</color> 点火焰伤害（持续 3s，最多 5 层）。",
                 category: UpgradeCategory.Special,
-                rarity: UpgradeRarity.Rare,
+                rarity: UpgradeRarity.Epic,
                 maxStacks: 3,
-                baseWeight: 68,
+                baseWeight: 56,
                 requiredUpgradeId: 0,
                 magnitudePerStack: 12f),
 
@@ -180,9 +180,9 @@ namespace Game.HotUpdate
                 title: "剧毒弹头",
                 description: "命中附加<color=#4ADE80>中毒</color>：每秒造成 <color=#4ADE80>9</color> 点剧毒伤害（持续 4s，最多 8 层）。",
                 category: UpgradeCategory.Special,
-                rarity: UpgradeRarity.Rare,
+                rarity: UpgradeRarity.Epic,
                 maxStacks: 3,
-                baseWeight: 68,
+                baseWeight: 56,
                 requiredUpgradeId: 0,
                 magnitudePerStack: 9f),
 
@@ -238,7 +238,7 @@ namespace Game.HotUpdate
                 category: UpgradeCategory.Weapon,
                 rarity: UpgradeRarity.Epic,
                 maxStacks: 2,
-                baseWeight: 42,
+                baseWeight: 52,
                 requiredUpgradeId: 0,
                 magnitudePerStack: 0.40f),
 
@@ -271,7 +271,7 @@ namespace Game.HotUpdate
                 category: UpgradeCategory.Special,
                 rarity: UpgradeRarity.Epic,
                 maxStacks: 1,
-                baseWeight: 38,
+                baseWeight: 48,
                 requiredUpgradeId: 0,
                 magnitudePerStack: 0.55f),
 
@@ -282,17 +282,129 @@ namespace Game.HotUpdate
                 category: UpgradeCategory.Special,
                 rarity: UpgradeRarity.Rare,
                 maxStacks: 3,
-                baseWeight: 68,
+                baseWeight: 74,
                 requiredUpgradeId: 0,
                 magnitudePerStack: 0.25f),
 
-            // ── 传说觉醒 / 双词条质变 ──
+            // ── 新增史诗（Epic）词条 ──
+            new UpgradeDefinition(
+                id: UpgradeId.ChainLightning,
+                title: "连锁电弧",
+                description: "每第 <color=#4ADE80>3</color> 次子弹命中敌人时，向周围 <color=#4ADE80>4.5m</color> 内最多 <color=#4ADE80>2</color> 名敌人弹射电弧，造成 <color=#4ADE80>65%</color> 子弹伤害（叠加提升弹射目标与伤害）。",
+                category: UpgradeCategory.Special,
+                rarity: UpgradeRarity.Epic,
+                maxStacks: 3,
+                baseWeight: 56,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 0.65f),
+
+            new UpgradeDefinition(
+                id: UpgradeId.FinalRoundOverload,
+                title: "终弹强击",
+                description: "弹匣最后 <color=#4ADE80>2</color> 发子弹获得强化：伤害 <color=#4ADE80>+70%</color> 且穿透 <color=#4ADE80>+1</color>（2 层扩至最后 3 发、伤害 +120%）。",
+                category: UpgradeCategory.Weapon,
+                rarity: UpgradeRarity.Epic,
+                maxStacks: 2,
+                baseWeight: 54,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 0.70f),
+
+            new UpgradeDefinition(
+                id: UpgradeId.PhantomDash,
+                title: "幻影突袭",
+                description: "冲刺冷却缩短 <color=#4ADE80>22%</color>；每次冲刺立即补回 <color=#4ADE80>50%</color> 弹匣，并使接下来 2.0s 内伤害 <color=#4ADE80>+25%</color>（2 层补满弹匣、伤害 +45%）。",
+                category: UpgradeCategory.Utility,
+                rarity: UpgradeRarity.Epic,
+                maxStacks: 2,
+                baseWeight: 54,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 0.25f),
+
+            new UpgradeDefinition(
+                id: UpgradeId.KineticBarrier,
+                title: "动能护盾",
+                description: "每击杀 <color=#4ADE80>5</color> 名敌人获得 <color=#38BDF8>10%</color> 最大生命护盾；持有护盾期间移速 <color=#4ADE80>+12%</color>、伤害 <color=#4ADE80>+15%</color>（2 层全面强化）。",
+                category: UpgradeCategory.Survival,
+                rarity: UpgradeRarity.Epic,
+                maxStacks: 2,
+                baseWeight: 52,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 0.10f),
+
+            new UpgradeDefinition(
+                id: UpgradeId.CriticalCaliber,
+                title: "弱点校准",
+                description: "获得 <color=#4ADE80>+18%</color> 暴击率（暴击造成 <color=#FBC842>175%</color> 伤害，满 3 层暴伤提至 195%）；对精英与 Boss 额外 <color=#4ADE80>+10%</color> 暴击率。",
+                category: UpgradeCategory.Weapon,
+                rarity: UpgradeRarity.Epic,
+                maxStacks: 3,
+                baseWeight: 56,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 0.18f),
+
+            // ── 金色传说强力单卡 ──
+            new UpgradeDefinition(
+                id: UpgradeId.ApexArsenal,
+                title: "终焉弹幕",
+                description: "子弹伤害 <color=#4ADE80>+45%</color>、穿透 <color=#4ADE80>+2</color>、弹匣 <color=#4ADE80>+6</color>、射速 <color=#4ADE80>+25%</color>（无副作用）。",
+                category: UpgradeCategory.Weapon,
+                rarity: UpgradeRarity.Legendary,
+                maxStacks: 1,
+                baseWeight: 36,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 0.45f),
+
+            new UpgradeDefinition(
+                id: UpgradeId.SupernovaBlast,
+                title: "超新星",
+                description: "每次击杀敌人触发 <color=#4ADE80>3.8m</color> 能量爆轰，造成 <color=#4ADE80>55</color> 点范围伤害。",
+                category: UpgradeCategory.Special,
+                rarity: UpgradeRarity.Legendary,
+                maxStacks: 1,
+                baseWeight: 34,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 55f),
+
+            new UpgradeDefinition(
+                id: UpgradeId.ReaperHarvest,
+                title: "死神收割",
+                description: "每次击杀回复 <color=#4ADE80>5</color> 点生命并补回 <color=#4ADE80>+2</color> 发弹药，常驻减伤 <color=#4ADE80>+15%</color>。",
+                category: UpgradeCategory.Survival,
+                rarity: UpgradeRarity.Legendary,
+                maxStacks: 1,
+                baseWeight: 32,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 5f),
+
+            new UpgradeDefinition(
+                id: UpgradeId.AegisReload,
+                title: "不朽圣盾",
+                description: "换弹完成获得 <color=#38BDF8>30%</color> 最大生命临时护盾与 <color=#4ADE80>0.6s</color> 无敌帧，换弹时间缩短 <color=#4ADE80>20%</color>。",
+                category: UpgradeCategory.Utility,
+                rarity: UpgradeRarity.Legendary,
+                maxStacks: 1,
+                baseWeight: 32,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 0.30f),
+
+            new UpgradeDefinition(
+                id: UpgradeId.JudgementRounds,
+                title: "处刑弹",
+                description: "命中生命低于 <color=#4ADE80>20%</color> 的普通敌人时直接<color=#FBC842>斩杀</color>；对精英与 Boss 伤害 <color=#4ADE80>+40%</color>。",
+                category: UpgradeCategory.Special,
+                rarity: UpgradeRarity.Legendary,
+                maxStacks: 1,
+                baseWeight: 34,
+                requiredUpgradeId: 0,
+                magnitudePerStack: 0.40f),
+
+            // ── 神话觉醒 / 双词条质变 ──
             new UpgradeDefinition(
                 id: UpgradeId.BulletStorm,
                 title: "弹幕风暴",
                 description: "<color=#FFD166>【觉醒：扇形散射 + 击杀续弹】</color>\n单次开火击杀敌人时返还 <color=#4ADE80>1</color> 发弹药，并使射速提升 <color=#4ADE80>30%</color>（持续 1.5s）。",
                 category: UpgradeCategory.Special,
-                rarity: UpgradeRarity.Legendary,
+                rarity: UpgradeRarity.Mythic,
                 maxStacks: 1,
                 baseWeight: 220,
                 requiredUpgradeId: UpgradeId.FanMultishot,
@@ -306,7 +418,7 @@ namespace Game.HotUpdate
                 title: "铁壁反击",
                 description: "<color=#FFD166>【觉醒：坚定装填 + 战术背心】</color>\n换弹期间减伤 <color=#4ADE80>40%</color>，换弹完成时向四周释放 <color=#4ADE80>4.5m</color> 冲击波击退并伤害敌人。",
                 category: UpgradeCategory.Survival,
-                rarity: UpgradeRarity.Legendary,
+                rarity: UpgradeRarity.Mythic,
                 maxStacks: 1,
                 baseWeight: 220,
                 requiredUpgradeId: UpgradeId.SteadfastReload,
@@ -320,7 +432,7 @@ namespace Game.HotUpdate
                 title: "战术滑步",
                 description: "<color=#FFD166>【觉醒：轻装疾行 + 敏捷装填】</color>\n开始换弹时爆发加速 <color=#4ADE80>45%</color>（持续 0.8s），并获得 <color=#4ADE80>0.4s</color> 无敌帧。",
                 category: UpgradeCategory.Utility,
-                rarity: UpgradeRarity.Legendary,
+                rarity: UpgradeRarity.Mythic,
                 maxStacks: 1,
                 baseWeight: 220,
                 requiredUpgradeId: UpgradeId.LightFootwork,
@@ -334,7 +446,7 @@ namespace Game.HotUpdate
                 title: "血沸过载",
                 description: "<color=#FFD166>【觉醒：嗜血回收 + 扩容弹匣】</color>\n满血溢出治疗会转化为弹药伤害加成（最高 <color=#4ADE80>+50%</color>），持续至下次换弹完成。",
                 category: UpgradeCategory.Weapon,
-                rarity: UpgradeRarity.Legendary,
+                rarity: UpgradeRarity.Mythic,
                 maxStacks: 1,
                 baseWeight: 220,
                 requiredUpgradeId: UpgradeId.VampiricHarvest,
@@ -348,7 +460,7 @@ namespace Game.HotUpdate
                 title: "烈焰剧爆",
                 description: "<color=#FFD166>【觉醒：燃烧弹头 + 高爆弹药】</color>\n击杀灼烧中的敌人时触发 <color=#4ADE80>4.0m</color> 火焰爆炸，造成 <color=#4ADE80>45</color> 点范围伤害并引燃周围敌人。",
                 category: UpgradeCategory.Special,
-                rarity: UpgradeRarity.Legendary,
+                rarity: UpgradeRarity.Mythic,
                 maxStacks: 1,
                 baseWeight: 220,
                 requiredUpgradeId: UpgradeId.IncendiaryRounds,
@@ -362,7 +474,7 @@ namespace Game.HotUpdate
                 title: "瘟疫蔓延",
                 description: "<color=#FFD166>【觉醒：剧毒弹头 + 穿透弹头】</color>\n中毒敌人死亡时向周围 <color=#4ADE80>4.5m</color> 传染剧毒，且对中毒目标子弹伤害 <color=#4ADE80>+25%</color>。",
                 category: UpgradeCategory.Special,
-                rarity: UpgradeRarity.Legendary,
+                rarity: UpgradeRarity.Mythic,
                 maxStacks: 1,
                 baseWeight: 220,
                 requiredUpgradeId: UpgradeId.VenomRounds,
@@ -376,7 +488,7 @@ namespace Game.HotUpdate
                 title: "炼狱毒火",
                 description: "<color=#FFD166>【觉醒：燃烧弹头 + 剧毒弹头】</color>\n同时灼烧与中毒的目标 DoT 伤害 <color=#4ADE80>翻倍</color>，且受击时额外触发 <color=#4ADE80>18</color> 点毒火爆燃伤害。",
                 category: UpgradeCategory.Special,
-                rarity: UpgradeRarity.Legendary,
+                rarity: UpgradeRarity.Mythic,
                 maxStacks: 1,
                 baseWeight: 240,
                 requiredUpgradeId: UpgradeId.IncendiaryRounds,
@@ -390,7 +502,7 @@ namespace Game.HotUpdate
                 title: "狂战沸血",
                 description: "<color=#FFD166>【觉醒：玻璃大炮 + 血之契约】</color>\n生命值越低伤害越高（最高 <color=#4ADE80>+60%</color>），且每次击杀回复 <color=#4ADE80>6</color> 点生命。",
                 category: UpgradeCategory.Weapon,
-                rarity: UpgradeRarity.Legendary,
+                rarity: UpgradeRarity.Mythic,
                 maxStacks: 1,
                 baseWeight: 240,
                 requiredUpgradeId: UpgradeId.GlassCannon,
@@ -404,7 +516,7 @@ namespace Game.HotUpdate
                 title: "碎骨处决",
                 description: "<color=#FFD166>【觉醒：空尖弹头 + 处决指令】</color>\n对减速目标伤害 <color=#4ADE80>+30%</color>，处决阈值提升至 <color=#4ADE80>50%</color>；击杀减速敌人会向 <color=#4ADE80>3.5m</color> 扩散减速。",
                 category: UpgradeCategory.Special,
-                rarity: UpgradeRarity.Legendary,
+                rarity: UpgradeRarity.Mythic,
                 maxStacks: 1,
                 baseWeight: 230,
                 requiredUpgradeId: UpgradeId.HollowPointRounds,
@@ -460,9 +572,111 @@ namespace Game.HotUpdate
                     return "史诗";
                 case UpgradeRarity.Legendary:
                     return "传说";
+                case UpgradeRarity.Mythic:
+                    return "神话";
                 default:
                     return "普通";
             }
+        }
+
+        /// <summary>
+        /// 构建目标词条在升级选卡面板上的觉醒合成线索文案（若为觉醒本身或无未激活关联觉醒则返回空串）。
+        /// </summary>
+        public static string BuildEvolutionCueText(int upgradeId, PlayerUpgradeState upgradeState, float elapsedSeconds = -1f)
+        {
+            UpgradeDefinition def = FindById(upgradeId);
+            if (def == null || def.IsEvolution)
+            {
+                return string.Empty;
+            }
+
+            int curSelf = upgradeState != null ? upgradeState.GetStackCount(upgradeId) : 0;
+            int nextSelf = curSelf + 1;
+
+            string nearEvoTitle = null;
+            int nearRemaining = int.MaxValue;
+            string route1 = null;
+            string route2 = null;
+
+            for (int i = 0; i < s_definitions.Count; i++)
+            {
+                UpgradeDefinition evo = s_definitions[i];
+                if (evo == null || !evo.IsEvolution)
+                {
+                    continue;
+                }
+
+                if (upgradeState != null && upgradeState.GetStackCount(evo.Id) > 0)
+                {
+                    continue;
+                }
+
+                int selfReq;
+                int partnerId;
+                int partnerReq;
+
+                if (evo.RequiredUpgradeId == upgradeId)
+                {
+                    selfReq = evo.RequiredMinStack;
+                    partnerId = evo.RequiredUpgradeId2;
+                    partnerReq = evo.RequiredMinStack2;
+                }
+                else if (evo.RequiredUpgradeId2 == upgradeId)
+                {
+                    selfReq = evo.RequiredMinStack2;
+                    partnerId = evo.RequiredUpgradeId;
+                    partnerReq = evo.RequiredMinStack;
+                }
+                else
+                {
+                    continue;
+                }
+
+                int curPartner = upgradeState != null ? upgradeState.GetStackCount(partnerId) : 0;
+                if (curPartner >= partnerReq)
+                {
+                    if (nextSelf >= selfReq)
+                    {
+                        if (elapsedSeconds >= 0f && !UpgradeRoller.IsMythicUnlocked(elapsedSeconds))
+                        {
+                            return $"<color=#FBC842>【觉醒联动】前置齐备，05:00 解锁【{evo.Title}】</color>";
+                        }
+
+                        return $"<color=#FBC842>【觉醒联动】选后即解锁觉醒【{evo.Title}】</color>";
+                    }
+
+                    int remaining = selfReq - nextSelf;
+                    if (remaining < nearRemaining)
+                    {
+                        nearRemaining = remaining;
+                        nearEvoTitle = evo.Title;
+                    }
+                }
+                else
+                {
+                    if (route1 == null)
+                    {
+                        route1 = evo.Title;
+                    }
+                    else if (route2 == null)
+                    {
+                        route2 = evo.Title;
+                    }
+                }
+            }
+
+            if (nearEvoTitle != null)
+            {
+                return $"<color=#FBC842>【觉醒联动】差 {nearRemaining} 层解锁觉醒【{nearEvoTitle}】</color>";
+            }
+
+            if (route1 != null)
+            {
+                string evoNames = route2 != null ? $"{route1} / {route2}" : route1;
+                return $"<color=#7EC9D6>【觉醒路线】{evoNames}</color>";
+            }
+
+            return string.Empty;
         }
     }
 }

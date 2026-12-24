@@ -15,7 +15,7 @@ namespace Game.HotUpdate
             ctx.UpdateMovement(dt);
             ctx.UpdateLocomotionAnimator(dt);
 
-            if (!ctx.HasMoveInput && !ctx.IsHorizontallyMoving)
+            if (!ctx.IsDashing && !ctx.HasMoveInput && !ctx.IsHorizontallyMoving)
             {
                 ctx.StopHorizontalVelocity();
                 ctx.ChangeLocomotionState(PlayerLocomotionStateId.Idle);

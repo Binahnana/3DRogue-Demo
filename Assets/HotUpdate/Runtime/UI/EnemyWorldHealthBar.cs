@@ -42,6 +42,8 @@ namespace Game.HotUpdate
         private float _nextCameraResolveTime;
         private bool _subscribed;
         private bool _isVisible;
+        private bool _suppressedByHud;
+        private bool _occludedByScreenEdge;
         private float _targetFill = 1f;
         private float _displayedFill = 1f;
         private float _trailFill = 1f;
@@ -50,8 +52,11 @@ namespace Game.HotUpdate
         private float _trailDelayTimer;
         private float _pulsePhase;
 
-        /// <summary>血条视觉层当前是否可见。</summary>
-        public bool IsVisible => _isVisible;
+        /// <summary>血条视觉层当前是否可见（被顶部 HUD 接管隐藏时返回 false）。</summary>
+        public bool IsVisible => _isVisible && !_suppressedByHud;
+
+        /// <summary>当前是否被顶部屏幕空间 HUD 抑制隐藏。</summary>
+        public bool IsSuppressedByHud => _suppressedByHud;
 
         /// <summary>当前目标血量比例（0~1）。</summary>
         public float TargetFillAmount => _targetFill;
@@ -84,7 +89,7 @@ namespace Game.HotUpdate
 
         private void Update()
         {
-            if (!_isVisible)
+            if (!_isVisible || _suppressedByHud)
             {
                 return;
             }
@@ -132,7 +137,7 @@ namespace Game.HotUpdate
 
         private void LateUpdate()
         {
-            if (!_isVisible)
+            if (!_isVisible || _suppressedByHud)
             {
                 return;
             }
@@ -140,14 +145,45 @@ namespace Game.HotUpdate
             Camera cam = GetActiveCamera();
             if (cam != null)
             {
-                transform.rotation = cam.transform.rotation;
+                Vector3 vp = cam.WorldToViewportPoint(transform.position);
+                bool outOfView = vp.z <= 0.1f || vp.x < 0.02f || vp.x > 0.98f || vp.y < 0.02f || vp.y > 0.94f;
+                bool inTopRightUtilityZone = vp.x > 0.74f && vp.y > 0.86f;
+                bool inTopCenterWaveZone = vp.x > 0.26f && vp.x < 0.74f && vp.y > 0.82f;
+                bool shouldOcclude = outOfView || inTopRightUtilityZone || inTopCenterWaveZone;
+
+                if (shouldOcclude != _occludedByScreenEdge)
+                {
+                    _occludedByScreenEdge = shouldOcclude;
+                    ApplyEffectiveVisibility();
+                }
+
+                if (!_occludedByScreenEdge)
+                {
+                    transform.rotation = cam.transform.rotation;
+                }
             }
+        }
+
+        /// <summary>
+        /// 设置是否由顶部屏幕空间 HUD 接管显示并抑制世界空间血条。
+        /// </summary>
+        public void SetSuppressedByHud(bool suppressed)
+        {
+            if (_suppressedByHud == suppressed)
+            {
+                return;
+            }
+
+            _suppressedByHud = suppressed;
+            ApplyEffectiveVisibility();
         }
 
         /// <inheritdoc />
         public void OnSpawnedFromPool(EnemySpawnContext spawnContext)
         {
             EnsureReferences();
+            _suppressedByHud = false;
+            _occludedByScreenEdge = false;
             SnapToCurrentHealth();
         }
 
@@ -155,6 +191,8 @@ namespace Game.HotUpdate
         public void OnDespawnedToPool()
         {
             EnsureReferences();
+            _suppressedByHud = false;
+            _occludedByScreenEdge = false;
             _trailDelayTimer = 0f;
             SetVisible(false);
         }
@@ -310,16 +348,25 @@ namespace Game.HotUpdate
         private void SetVisible(bool visible)
         {
             _isVisible = visible;
+            ApplyEffectiveVisibility();
+        }
+
+        private void ApplyEffectiveVisibility()
+        {
+            bool effectiveVisible = _isVisible && !_suppressedByHud && !_occludedByScreenEdge;
             if (_visualRoot != null)
             {
-                if (_visualRoot.activeSelf != visible)
+                if (_visualRoot.activeSelf != effectiveVisible)
                 {
-                    _visualRoot.SetActive(visible);
+                    _visualRoot.SetActive(effectiveVisible);
                 }
             }
             else if (_canvas != null)
             {
-                _canvas.enabled = visible;
+                if (_canvas.enabled != effectiveVisible)
+                {
+                    _canvas.enabled = effectiveVisible;
+                }
             }
         }
 

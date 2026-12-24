@@ -56,7 +56,15 @@ MonoBehaviour:
       AssetTags: 
       ActiveRuleName: EnableGroup
       Collectors:
-      - CollectPath: Assets/Scenes/SampleScene.unity
+      - CollectPath: Assets/Scenes/Startmenu.unity
+        CollectorGUID: 8b9b82fc1c9ffbb43a8a746c43fd8cf0
+        CollectorType: 0
+        AddressRuleName: AddressByFileName
+        PackRuleName: PackSeparately
+        FilterRuleName: CollectAll
+        AssetTags: 
+        UserData: 
+      - CollectPath: Assets/Scenes/Run.unity
         CollectorGUID: 99c9720ab356a0642a771bea13969a05
         CollectorType: 0
         AddressRuleName: AddressByFileName

@@ -12,6 +12,7 @@ namespace Game.HotUpdate
     {
         [Header("显示延迟（unscaled）")]
         [SerializeField, Min(0f)] private float _showDelay = 0.85f;
+        [SerializeField, Min(0f)] private float _victoryShowDelay = 1.15f;
 
         private PlayerHealth _playerHealth;
         private PlayerExperience _playerExperience;
@@ -19,40 +20,88 @@ namespace Game.HotUpdate
         private WaveSpawner _waveSpawner;
         private EnemySpawner _enemySpawner;
         private CrosshairCursorController _crosshairCursor;
+        private PlayerUpgradeState _upgradeState;
 
         private Canvas _menuCanvas;
         private CanvasGroup _canvasGroup;
         private RectTransform _modalRoot;
+        private TMP_Text _titleText;
+        private TMP_Text _subTitleText;
         private TMP_Text _survivalTimeText;
         private TMP_Text _waveText;
         private TMP_Text _levelText;
         private TMP_Text _killsText;
+        private TMP_Text _buildSummaryText;
 
+        private bool _hasBoundOnce;
         private int _killCount;
         private float _survivalSeconds;
         private bool _isCountingSurvival;
         private bool _isWaitingToShow;
         private float _showDelayTimer;
         private bool _isOpen;
+        private bool _isVictory;
         private float _openElapsed;
         private bool _isSubscribedHealth;
         private bool _isSubscribedSpawner;
+        private bool _isSubscribedWaveSpawner;
 
-        /// <summary>死亡菜单当前是否已打开。</summary>
+        /// <summary>结算菜单当前是否已打开。</summary>
         public bool IsOpen => _isOpen;
+
+        /// <summary>当前结算状态是否为通关胜利。</summary>
+        public bool IsVictory => _isVictory;
+
+        /// <summary>本局准确存活时长（秒，与波次/刷怪计时取最大值）。</summary>
+        public float SurvivalSeconds => GetAccurateSurvivalSeconds();
+
+        /// <summary>本局准确击杀数（与刷怪器统计取最大值）。</summary>
+        public int AccurateKillCount => GetAccurateKillCount();
 
         /// <summary>本局累计击杀数。</summary>
         public int KillCount => _killCount;
 
-        /// <summary>绑定本局组件并开始统计存活时长与击杀。</summary>
+        /// <summary>绑定本局组件并开始统计存活时长与击杀（对同一局重复调用幂等，不会清零统计）。</summary>
         public void Bind(
             PlayerHealth playerHealth,
             PlayerExperience playerExperience,
             PlayerInputHandler inputHandler,
             WaveSpawner waveSpawner,
             EnemySpawner enemySpawner,
-            CrosshairCursorController crosshairCursor)
+            CrosshairCursorController crosshairCursor,
+            PlayerUpgradeState upgradeState = null)
         {
+            bool sameSessionTargets = _hasBoundOnce &&
+                                      _playerHealth == playerHealth &&
+                                      _enemySpawner == enemySpawner &&
+                                      _waveSpawner == waveSpawner &&
+                                      _playerExperience == playerExperience;
+
+            if (sameSessionTargets)
+            {
+                if (_inputHandler == null && inputHandler != null)
+                {
+                    _inputHandler = inputHandler;
+                }
+
+                if (_crosshairCursor == null && crosshairCursor != null)
+                {
+                    _crosshairCursor = crosshairCursor;
+                }
+
+                if (_upgradeState == null && upgradeState != null)
+                {
+                    _upgradeState = upgradeState;
+                }
+                else if (_upgradeState == null && _playerHealth != null)
+                {
+                    _upgradeState = _playerHealth.GetComponent<PlayerUpgradeState>();
+                }
+
+                SubscribeEvents();
+                return;
+            }
+
             UnsubscribeEvents();
 
             _playerHealth = playerHealth;
@@ -61,9 +110,14 @@ namespace Game.HotUpdate
             _waveSpawner = waveSpawner;
             _enemySpawner = enemySpawner;
             _crosshairCursor = crosshairCursor;
+            _upgradeState = upgradeState != null
+                ? upgradeState
+                : (_playerHealth != null ? _playerHealth.GetComponent<PlayerUpgradeState>() : null);
 
+            _hasBoundOnce = true;
             _killCount = 0;
             _survivalSeconds = 0f;
+            _isVictory = false;
             _isCountingSurvival = playerHealth != null && playerHealth.IsAlive;
             _isWaitingToShow = false;
             _isOpen = false;
@@ -80,7 +134,10 @@ namespace Game.HotUpdate
             TMP_Text survivalTimeText,
             TMP_Text waveText,
             TMP_Text levelText,
-            TMP_Text killsText)
+            TMP_Text killsText,
+            TMP_Text titleText = null,
+            TMP_Text subTitleText = null,
+            TMP_Text buildSummaryText = null)
         {
             _menuCanvas = menuCanvas;
             _canvasGroup = canvasGroup;
@@ -89,6 +146,9 @@ namespace Game.HotUpdate
             _waveText = waveText;
             _levelText = levelText;
             _killsText = killsText;
+            _titleText = titleText;
+            _subTitleText = subTitleText;
+            _buildSummaryText = buildSummaryText;
 
             SetVisible(false);
         }
@@ -153,6 +213,26 @@ namespace Game.HotUpdate
             }
         }
 
+        /// <summary>返回主菜单场景。</summary>
+        public void ReturnToMainMenu()
+        {
+            _isOpen = false;
+            _isWaitingToShow = false;
+            SetVisible(false);
+            Time.timeScale = 1f;
+            Cursor.visible = true;
+            Cursor.lockState = CursorLockMode.None;
+
+            if (HotUpdateBootstrap.Instance != null)
+            {
+                HotUpdateBootstrap.Instance.ReturnToStartMenu();
+            }
+            else
+            {
+                SceneManager.LoadScene(HotUpdateEntry.StartMenuSceneLocation, LoadSceneMode.Single);
+            }
+        }
+
         /// <summary>退出游戏。</summary>
         public void QuitGame()
         {
@@ -177,6 +257,12 @@ namespace Game.HotUpdate
                 _enemySpawner.OnEnemyKilled += HandleEnemyKilled;
                 _isSubscribedSpawner = true;
             }
+
+            if (_waveSpawner != null && !_isSubscribedWaveSpawner)
+            {
+                _waveSpawner.OnBossDefeated += HandleBossDefeated;
+                _isSubscribedWaveSpawner = true;
+            }
         }
 
         private void UnsubscribeEvents()
@@ -192,6 +278,12 @@ namespace Game.HotUpdate
                 _enemySpawner.OnEnemyKilled -= HandleEnemyKilled;
             }
             _isSubscribedSpawner = false;
+
+            if (_waveSpawner != null && _isSubscribedWaveSpawner)
+            {
+                _waveSpawner.OnBossDefeated -= HandleBossDefeated;
+            }
+            _isSubscribedWaveSpawner = false;
         }
 
         private void HandleEnemyKilled(EnemySpawnTracker enemy, int experienceReward, Vector3 deathPosition)
@@ -199,9 +291,22 @@ namespace Game.HotUpdate
             _killCount++;
         }
 
+        private void HandleBossDefeated(EnemySpawnTracker bossTracker, WaveConfig wave)
+        {
+            if (_isOpen || _isWaitingToShow || _isVictory)
+            {
+                return;
+            }
+
+            _isVictory = true;
+            _isCountingSurvival = false;
+            _isWaitingToShow = true;
+            _showDelayTimer = _victoryShowDelay;
+        }
+
         private void HandlePlayerDied(PlayerHealth health)
         {
-            if (_isOpen || _isWaitingToShow)
+            if (_isOpen || _isWaitingToShow || _isVictory)
             {
                 return;
             }
@@ -216,11 +321,17 @@ namespace Game.HotUpdate
             _isOpen = true;
             _openElapsed = 0f;
 
-            // 先关闭可能打开的 ESC/TAB 菜单
+            // 先关闭可能打开的 ESC/TAB 菜单与升级面板
             var utilityMenu = FindFirstObjectByType<HudUtilityMenuController>();
             if (utilityMenu != null && utilityMenu.IsOpen)
             {
                 utilityMenu.CloseMenu();
+            }
+
+            var levelUpPanel = FindFirstObjectByType<LevelUpPanelController>();
+            if (levelUpPanel != null && levelUpPanel.IsOpen)
+            {
+                levelUpPanel.Hide();
             }
 
             Time.timeScale = 0f;
@@ -257,7 +368,28 @@ namespace Game.HotUpdate
 
         private void RefreshStats()
         {
-            int totalSeconds = Mathf.Max(0, Mathf.FloorToInt(_survivalSeconds));
+            if (_titleText != null)
+            {
+                if (_isVictory)
+                {
+                    _titleText.text = "作战胜利";
+                    _titleText.color = SciFiMenuStyle.AccentGold;
+                }
+                else
+                {
+                    _titleText.text = "已阵亡";
+                    _titleText.color = SciFiMenuStyle.DangerColor;
+                }
+            }
+
+            if (_subTitleText != null)
+            {
+                _subTitleText.text = _isVictory
+                    ? "终焉战将已被清除，防线守卫成功！本局作战记录："
+                    : "防线已失守，本局作战记录：";
+            }
+
+            int totalSeconds = Mathf.Max(0, Mathf.FloorToInt(GetAccurateSurvivalSeconds()));
             int mins = totalSeconds / 60;
             int secs = totalSeconds % 60;
             if (_survivalTimeText != null)
@@ -279,8 +411,68 @@ namespace Game.HotUpdate
 
             if (_killsText != null)
             {
-                _killsText.text = _killCount.ToString();
+                _killsText.text = GetAccurateKillCount().ToString();
             }
+
+            if (_buildSummaryText != null)
+            {
+                if (_upgradeState == null && _playerHealth != null)
+                {
+                    _upgradeState = _playerHealth.GetComponent<PlayerUpgradeState>();
+                }
+
+                int ownedKinds = 0;
+                int ownedEvolutions = 0;
+                int totalEvolutions = 0;
+                var all = DefaultUpgradeTable.All;
+                for (int i = 0; i < all.Count; i++)
+                {
+                    UpgradeDefinition def = all[i];
+                    if (def == null)
+                    {
+                        continue;
+                    }
+
+                    bool hasUpgrade = _upgradeState != null && _upgradeState.GetStackCount(def.Id) > 0;
+                    if (hasUpgrade)
+                    {
+                        ownedKinds++;
+                    }
+
+                    if (def.IsEvolution)
+                    {
+                        totalEvolutions++;
+                        if (hasUpgrade)
+                        {
+                            ownedEvolutions++;
+                        }
+                    }
+                }
+
+                _buildSummaryText.text = $"词条 {ownedKinds} 项 · 觉醒 {ownedEvolutions}/{totalEvolutions}";
+            }
+        }
+
+        private float GetAccurateSurvivalSeconds()
+        {
+            float waveElapsed = _waveSpawner != null ? _waveSpawner.ElapsedTime : 0f;
+            float spawnerElapsed = _enemySpawner != null ? _enemySpawner.ElapsedSurvivalTime : 0f;
+            return Mathf.Max(_survivalSeconds, Mathf.Max(waveElapsed, spawnerElapsed));
+        }
+
+        private int GetAccurateKillCount()
+        {
+            int spawnerKills = _enemySpawner != null ? _enemySpawner.TotalKilledCount : 0;
+            int total = Mathf.Max(_killCount, spawnerKills);
+            if (_isVictory &&
+                _waveSpawner != null &&
+                _waveSpawner.ActiveBossTracker != null &&
+                !_waveSpawner.ActiveBossTracker.IsKilled)
+            {
+                total++;
+            }
+
+            return total;
         }
 
         private void SetVisible(bool visible)

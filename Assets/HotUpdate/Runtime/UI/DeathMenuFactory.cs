@@ -46,11 +46,11 @@ namespace Game.HotUpdate
             backdropImg.color = SciFiMenuStyle.BackdropColor;
             backdropImg.raycastTarget = true;
 
-            // 居中切角主面板 (760 x 470)
+            // 居中切角主面板 (760 x 520)
             GameObject modalGo = new GameObject("ModalRoot", typeof(RectTransform), typeof(Image));
             modalGo.transform.SetParent(menuGo.transform, false);
             RectTransform modalRect = modalGo.GetComponent<RectTransform>();
-            SetAnchoredRect(modalRect, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(760f, 470f));
+            SetAnchoredRect(modalRect, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(760f, 520f));
             Image modalBg = modalGo.GetComponent<Image>();
             SciFiMenuStyle.ApplyPanelStyle(modalBg);
             modalBg.raycastTarget = true;
@@ -62,19 +62,34 @@ namespace Game.HotUpdate
             TMP_Text subTitle = CreateText("SubTitle", modalGo.transform, font, "防线已失守，本局作战记录：", 20f, FontStyles.Normal, SciFiMenuStyle.LabelColor, TextAlignmentOptions.MidlineLeft);
             SetAnchoredRect(subTitle.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -98f), new Vector2(-104f, 32f));
 
-            // 2x2 统计行
+            int totalEvolutions = 0;
+            var allUpgrades = DefaultUpgradeTable.All;
+            for (int i = 0; i < allUpgrades.Count; i++)
+            {
+                if (allUpgrades[i] != null && allUpgrades[i].IsEvolution)
+                {
+                    totalEvolutions++;
+                }
+            }
+
+            // 5 条结算统计行
             TMP_Text survivalText = CreateStatRow(modalGo.transform, font, "存活时长", "00:00", -150f);
             TMP_Text waveText = CreateStatRow(modalGo.transform, font, "坚持波次", "第 1 波", -196f);
             TMP_Text levelText = CreateStatRow(modalGo.transform, font, "到达等级", "Lv.1", -242f);
             TMP_Text killsText = CreateStatRow(modalGo.transform, font, "击杀总数", "0", -288f);
+            TMP_Text buildSummaryText = CreateStatRow(modalGo.transform, font, "构筑觉醒", $"词条 0 项 · 觉醒 0/{totalEvolutions}", -334f);
 
-            // 底部双切角按钮（对齐参考图 Apply / Back 布局）
-            Button restartBtn = CreateButton("RestartBtn", modalGo.transform, font, "重新开始", 26f, SciFiMenuStyle.TitleColor);
-            SetAnchoredRect(restartBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-180f, 38f), new Vector2(240f, 58f));
+            // 底部三切角按钮居中排列
+            Button restartBtn = CreateButton("RestartBtn", modalGo.transform, font, "重新开始", 24f, SciFiMenuStyle.TitleColor);
+            SetAnchoredRect(restartBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-224f, 38f), new Vector2(200f, 58f));
             restartBtn.onClick.AddListener(controller.RestartGame);
 
-            Button quitBtn = CreateButton("QuitBtn", modalGo.transform, font, "退出游戏", 26f, SciFiMenuStyle.LabelColor);
-            SetAnchoredRect(quitBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(180f, 38f), new Vector2(240f, 58f));
+            Button mainMenuBtn = CreateButton("MainMenuBtn", modalGo.transform, font, "返回主菜单", 24f, SciFiMenuStyle.AccentGold);
+            SetAnchoredRect(mainMenuBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 38f), new Vector2(200f, 58f));
+            mainMenuBtn.onClick.AddListener(controller.ReturnToMainMenu);
+
+            Button quitBtn = CreateButton("QuitBtn", modalGo.transform, font, "退出游戏", 24f, SciFiMenuStyle.LabelColor);
+            SetAnchoredRect(quitBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(224f, 38f), new Vector2(200f, 58f));
             quitBtn.onClick.AddListener(controller.QuitGame);
 
             controller.InitializeViews(
@@ -84,7 +99,10 @@ namespace Game.HotUpdate
                 survivalText,
                 waveText,
                 levelText,
-                killsText);
+                killsText,
+                titleText,
+                subTitle,
+                buildSummaryText);
 
             return controller;
         }

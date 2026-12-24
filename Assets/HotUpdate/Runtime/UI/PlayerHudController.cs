@@ -75,6 +75,7 @@ namespace Game.HotUpdate
         // 文本缓存（仅变化时重生成字符串，保证 Update 零分配）
         private int _lastDisplayedHealth = int.MinValue;
         private int _lastDisplayedMaxHealth = int.MinValue;
+        private int _lastDisplayedShield = int.MinValue;
         private int _lastDisplayedLevel = int.MinValue;
         private int _lastDisplayedExp = int.MinValue;
         private int _lastDisplayedExpToNext = int.MinValue;
@@ -219,6 +220,7 @@ namespace Game.HotUpdate
             {
                 _boundHealth.EnsureInitialized();
                 _boundHealth.OnHealthChanged += HandleHealthChanged;
+                _boundHealth.OnShieldChanged += HandleShieldChanged;
                 _boundHealth.OnDied += HandlePlayerDied;
             }
 
@@ -336,6 +338,7 @@ namespace Game.HotUpdate
             if (_boundHealth != null)
             {
                 _boundHealth.OnHealthChanged -= HandleHealthChanged;
+                _boundHealth.OnShieldChanged -= HandleShieldChanged;
                 _boundHealth.OnDied -= HandlePlayerDied;
                 _boundHealth = null;
             }
@@ -362,6 +365,16 @@ namespace Game.HotUpdate
         private void HandleHealthChanged(float currentHealth, float maxHealth, float delta)
         {
             UpdateHealthState(currentHealth, maxHealth, delta, forceText: false, snapBars: false);
+        }
+
+        private void HandleShieldChanged(float currentShield, float maxShield, float delta)
+        {
+            if (_boundHealth == null)
+            {
+                return;
+            }
+
+            UpdateHealthState(_boundHealth.CurrentHealth, _boundHealth.MaxHealth, 0f, forceText: false, snapBars: false);
         }
 
         private void HandlePlayerDied(PlayerHealth health)
@@ -541,15 +554,32 @@ namespace Game.HotUpdate
 
             int maxInt = Mathf.Max(1, Mathf.RoundToInt(safeMax));
             int curInt = currentHealth <= 0f ? 0 : Mathf.Min(maxInt, Mathf.CeilToInt(currentHealth));
+            int shieldInt = (currentHealth > 0f && _boundHealth != null && _boundHealth.CurrentShield > 0.0001f)
+                ? Mathf.CeilToInt(_boundHealth.CurrentShield)
+                : 0;
 
-            if (forceText || curInt != _lastDisplayedHealth || maxInt != _lastDisplayedMaxHealth)
+            if (forceText || curInt != _lastDisplayedHealth || maxInt != _lastDisplayedMaxHealth || shieldInt != _lastDisplayedShield)
             {
                 _lastDisplayedHealth = curInt;
                 _lastDisplayedMaxHealth = maxInt;
-                _displayedHealthPlainText = FormatHealthText(currentHealth, safeMax);
-                if (_healthValueText != null)
+                _lastDisplayedShield = shieldInt;
+
+                string plainHealth = FormatHealthText(currentHealth, safeMax);
+                if (shieldInt > 0)
                 {
-                    _healthValueText.text = _displayedHealthPlainText;
+                    _displayedHealthPlainText = $"{plainHealth} +{shieldInt}";
+                    if (_healthValueText != null)
+                    {
+                        _healthValueText.text = $"{plainHealth}  <color=#38BDF8>+{shieldInt}</color>";
+                    }
+                }
+                else
+                {
+                    _displayedHealthPlainText = plainHealth;
+                    if (_healthValueText != null)
+                    {
+                        _healthValueText.text = plainHealth;
+                    }
                 }
             }
         }

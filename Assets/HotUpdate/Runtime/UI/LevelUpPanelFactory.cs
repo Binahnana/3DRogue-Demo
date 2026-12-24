@@ -52,16 +52,16 @@ namespace Game.HotUpdate
             backdropImg.color = SciFiMenuStyle.BackdropColor;
             backdropImg.raycastTarget = true;
 
-            // ContentRoot (统一外层切角玻璃主框 1340 x 720)
+            // ContentRoot (统一外层切角玻璃主框 1340 x 748)
             GameObject contentGo = new GameObject("ContentRoot", typeof(RectTransform), typeof(Image));
             contentGo.transform.SetParent(panelGo.transform, false);
             RectTransform contentRect = contentGo.GetComponent<RectTransform>();
-            SetAnchoredRect(contentRect, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1340f, 720f));
+            SetAnchoredRect(contentRect, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1340f, 748f));
             Image contentBg = contentGo.GetComponent<Image>();
             SciFiMenuStyle.ApplyPanelStyle(contentBg);
             contentBg.raycastTarget = true;
 
-            // Header (顶部 96px)
+            // Header (顶部 88px)
             GameObject headerGo = new GameObject("Header", typeof(RectTransform));
             headerGo.transform.SetParent(contentGo.transform, false);
             SetAnchoredRect(headerGo.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -20f), new Vector2(-64f, 88f));
@@ -76,7 +76,7 @@ namespace Game.HotUpdate
             GameObject cardRowGo = new GameObject("CardRow", typeof(RectTransform));
             cardRowGo.transform.SetParent(contentGo.transform, false);
             float totalRowWidth = CardWidth * CardCount + CardSpacing * (CardCount - 1);
-            SetAnchoredRect(cardRowGo.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, -18f), new Vector2(totalRowWidth, CardHeight));
+            SetAnchoredRect(cardRowGo.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0f, 6f), new Vector2(totalRowWidth, CardHeight));
 
             var cardViews = new UpgradeCardView[CardCount];
             for (int i = 0; i < CardCount; i++)
@@ -85,13 +85,28 @@ namespace Game.HotUpdate
                 cardViews[i] = CreateCardView(cardRowGo.transform, i, x, font);
             }
 
-            // Footer (底部 44px)
+            // Footer (底部 96px：刷新按钮 + 键位提示)
             GameObject footerGo = new GameObject("Footer", typeof(RectTransform));
             footerGo.transform.SetParent(contentGo.transform, false);
-            SetAnchoredRect(footerGo.GetComponent<RectTransform>(), new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 18f), new Vector2(-64f, 40f));
+            SetAnchoredRect(footerGo.GetComponent<RectTransform>(), new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 20f), new Vector2(-64f, 92f));
 
-            TMP_Text hintText = CreateText("HintText", footerGo.transform, font, "点击卡片或按  [1]  [2]  [3]  选择", 20f, FontStyles.Normal, SciFiMenuStyle.LabelColor, TextAlignmentOptions.Center);
-            StretchFull(hintText.rectTransform);
+            GameObject rerollBtnGo = new GameObject("RerollBtn", typeof(RectTransform), typeof(Image), typeof(Button));
+            rerollBtnGo.transform.SetParent(footerGo.transform, false);
+            SetAnchoredRect(rerollBtnGo.GetComponent<RectTransform>(), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(268f, 44f));
+            Image rerollBg = rerollBtnGo.GetComponent<Image>();
+            rerollBg.raycastTarget = true;
+            Button rerollBtn = rerollBtnGo.GetComponent<Button>();
+            rerollBtn.targetGraphic = rerollBg;
+            Navigation rerollNav = rerollBtn.navigation;
+            rerollNav.mode = Navigation.Mode.None;
+            rerollBtn.navigation = rerollNav;
+            SciFiMenuStyle.ApplyButtonStyle(rerollBtn, rerollBg);
+
+            TMP_Text rerollBtnText = CreateText("Label", rerollBtnGo.transform, font, "刷新选项 [R]  (剩余 3)", 19f, FontStyles.Bold, SciFiMenuStyle.AccentCyan, TextAlignmentOptions.Center);
+            StretchFull(rerollBtnText.rectTransform);
+
+            TMP_Text hintText = CreateText("HintText", footerGo.transform, font, "点击卡片或按  [1] [2] [3]  选择   ·   按  [R]  刷新选项", 19f, FontStyles.Normal, SciFiMenuStyle.LabelColor, TextAlignmentOptions.Center);
+            SetAnchoredRect(hintText.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 34f));
 
             // 控制器挂载与初始化
             LevelUpPanelController controller = panelGo.AddComponent<LevelUpPanelController>();
@@ -102,7 +117,9 @@ namespace Game.HotUpdate
                 titleText,
                 subtitleText,
                 hintText,
-                cardViews);
+                cardViews,
+                rerollBtn,
+                rerollBtnText);
 
             return controller;
         }

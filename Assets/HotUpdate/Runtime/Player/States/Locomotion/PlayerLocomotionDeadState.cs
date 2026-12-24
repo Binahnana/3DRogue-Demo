@@ -11,6 +11,7 @@ namespace Game.HotUpdate
         /// <inheritdoc />
         public override void OnEnter(PlayerStateContext ctx)
         {
+            ctx.CancelDashAndEscape();
             ctx.StopHorizontalVelocity();
             ctx.SetInputEnabled(false);
             ctx.SetSpineCompensationEnabled(false);

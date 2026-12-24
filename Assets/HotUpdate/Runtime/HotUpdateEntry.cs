@@ -11,7 +11,9 @@ namespace Game.HotUpdate
     /// </summary>
     public static class HotUpdateEntry
     {
-        private const string MainSceneLocation = "SampleScene";
+        public const string StartMenuSceneLocation = "Startmenu";
+        public const string GameplaySceneLocation = "Run";
+        private const string FallbackGameplaySceneLocation = "SampleScene";
         private const string PlayerPrefabLocation = "Player";
 
         /// <summary>
@@ -19,9 +21,14 @@ namespace Game.HotUpdate
         /// </summary>
         public static void StartGame()
         {
-            Debug.Log("[HotUpdate] 热更新代码启动成功！准备通过 YooAsset 加载主场景...");
+            Debug.Log("[HotUpdate] 热更新代码启动成功！准备加载主菜单场景...");
 
-            var existing = Object.FindFirstObjectByType<HotUpdateBootstrap>();
+            var existing = HotUpdateBootstrap.Instance;
+            if (existing == null)
+            {
+                existing = Object.FindFirstObjectByType<HotUpdateBootstrap>();
+            }
+
             if (existing == null)
             {
                 var go = new GameObject("HotUpdateBootstrap");
@@ -29,19 +36,100 @@ namespace Game.HotUpdate
                 existing = go.AddComponent<HotUpdateBootstrap>();
             }
 
-            existing.Begin(MainSceneLocation, PlayerPrefabLocation);
+            if (ResourceCenter.IsLocationValid(StartMenuSceneLocation))
+            {
+                existing.LoadStartMenuViaYooAsset(StartMenuSceneLocation);
+            }
+            else if (ResourceCenter.IsLocationValid(GameplaySceneLocation))
+            {
+                Debug.LogWarning($"[HotUpdate] YooAsset 清单未收录 {StartMenuSceneLocation}，回退加载玩法场景 {GameplaySceneLocation}。");
+                existing.Begin(GameplaySceneLocation, PlayerPrefabLocation);
+            }
+            else
+            {
+                Debug.LogWarning($"[HotUpdate] YooAsset 清单未收录 {StartMenuSceneLocation}/{GameplaySceneLocation}，回退加载 {FallbackGameplaySceneLocation}。");
+                existing.Begin(FallbackGameplaySceneLocation, PlayerPrefabLocation);
+            }
         }
     }
 
     /// <summary>
-    /// 热更新运行时引导组件，负责异步切换主玩法场景并验证核心资源。
+    /// 热更新运行时引导组件，负责主菜单与玩法场景间的异步切换及核心资源校验。
     /// </summary>
     public sealed class HotUpdateBootstrap : MonoBehaviour
     {
+        private const string DefaultPlayerPrefabLocation = "Player";
+
+        public static HotUpdateBootstrap Instance { get; private set; }
+
         private Coroutine _bootstrapCoroutine;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticState()
+        {
+            Instance = null;
+        }
+
+        private void Awake()
+        {
+            if (Instance != null && Instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+
+            Instance = this;
+            DontDestroyOnLoad(gameObject);
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this)
+            {
+                Instance = null;
+            }
+        }
+
         /// <summary>
-        /// 开始加载主场景并校验资源可用性。
+        /// 开始加载主菜单场景（YooAsset 优先）。
+        /// </summary>
+        public void LoadStartMenuViaYooAsset(string sceneLocation = HotUpdateEntry.StartMenuSceneLocation)
+        {
+            if (_bootstrapCoroutine != null)
+            {
+                StopCoroutine(_bootstrapCoroutine);
+            }
+
+            _bootstrapCoroutine = StartCoroutine(LoadStartMenuRoutine(sceneLocation));
+        }
+
+        /// <summary>
+        /// 进入玩法场景并初始化 GameSession（YooAsset 不可用时平滑回退 SceneManager）。
+        /// </summary>
+        public void EnterGameplayScene(string sceneLocation = HotUpdateEntry.GameplaySceneLocation)
+        {
+            Begin(sceneLocation, DefaultPlayerPrefabLocation);
+        }
+
+        /// <summary>
+        /// 返回主菜单场景并恢复时间与鼠标状态。
+        /// </summary>
+        public void ReturnToStartMenu()
+        {
+            Time.timeScale = 1f;
+            Cursor.visible = true;
+            Cursor.lockState = CursorLockMode.None;
+
+            if (_bootstrapCoroutine != null)
+            {
+                StopCoroutine(_bootstrapCoroutine);
+            }
+
+            _bootstrapCoroutine = StartCoroutine(LoadStartMenuRoutine(HotUpdateEntry.StartMenuSceneLocation));
+        }
+
+        /// <summary>
+        /// 开始加载主玩法场景并校验资源可用性。
         /// </summary>
         public void Begin(string sceneLocation, string playerPrefabLocation)
         {
@@ -53,21 +141,62 @@ namespace Game.HotUpdate
             _bootstrapCoroutine = StartCoroutine(LoadMainSceneRoutine(sceneLocation, playerPrefabLocation));
         }
 
-        private IEnumerator LoadMainSceneRoutine(string sceneLocation, string playerPrefabLocation)
+        private IEnumerator LoadStartMenuRoutine(string sceneLocation)
         {
-            if (!ResourceCenter.IsLocationValid(sceneLocation))
+            Time.timeScale = 1f;
+            Cursor.visible = true;
+            Cursor.lockState = CursorLockMode.None;
+
+            if (ResourceCenter.IsLocationValid(sceneLocation))
             {
-                Debug.LogError($"[HotUpdate] 主场景资源地址无效: {sceneLocation}");
-                yield break;
+                YooAsset.SceneHandle sceneHandle = ResourceCenter.LoadSceneAsync(sceneLocation, LoadSceneMode.Single);
+                yield return sceneHandle;
+
+                if (sceneHandle.Status == EOperationStatus.Succeeded)
+                {
+                    Debug.Log($"[HotUpdate] 主菜单场景 {sceneLocation} 加载完成。");
+                    _bootstrapCoroutine = null;
+                    yield break;
+                }
+
+                Debug.LogError($"[HotUpdate] 主菜单场景 {sceneLocation} YooAsset 加载失败: {sceneHandle.Error}，尝试 SceneManager 回退。");
             }
 
-            YooAsset.SceneHandle sceneHandle = ResourceCenter.LoadSceneAsync(sceneLocation, LoadSceneMode.Single);
-            yield return sceneHandle;
-
-            if (sceneHandle.Status != EOperationStatus.Succeeded)
+            AsyncOperation fallbackOp = SceneManager.LoadSceneAsync(sceneLocation, LoadSceneMode.Single);
+            if (fallbackOp != null)
             {
-                Debug.LogError($"[HotUpdate] 主场景 {sceneLocation} 加载失败: {sceneHandle.Error}");
-                yield break;
+                yield return fallbackOp;
+            }
+
+            _bootstrapCoroutine = null;
+        }
+
+        private IEnumerator LoadMainSceneRoutine(string sceneLocation, string playerPrefabLocation)
+        {
+            if (ResourceCenter.IsLocationValid(sceneLocation))
+            {
+                YooAsset.SceneHandle sceneHandle = ResourceCenter.LoadSceneAsync(sceneLocation, LoadSceneMode.Single);
+                yield return sceneHandle;
+
+                if (sceneHandle.Status != EOperationStatus.Succeeded)
+                {
+                    Debug.LogError($"[HotUpdate] 主场景 {sceneLocation} 加载失败: {sceneHandle.Error}");
+                    _bootstrapCoroutine = null;
+                    yield break;
+                }
+            }
+            else
+            {
+                Debug.LogWarning($"[HotUpdate] 主场景资源地址无效或 YooAsset 未初始化 ({sceneLocation})，回退 SceneManager.LoadSceneAsync。");
+                AsyncOperation fallbackOp = SceneManager.LoadSceneAsync(sceneLocation, LoadSceneMode.Single);
+                if (fallbackOp == null)
+                {
+                    Debug.LogError($"[HotUpdate] SceneManager 无法加载场景: {sceneLocation}");
+                    _bootstrapCoroutine = null;
+                    yield break;
+                }
+
+                yield return fallbackOp;
             }
 
             bool playerValid = ResourceCenter.IsLocationValid(playerPrefabLocation);

@@ -2396,6 +2396,7 @@ GameObject:
   - component: {fileID: 1463163543917476734}
   - component: {fileID: 5311697308734601629}
   - component: {fileID: 3221830800837917608}
+  - component: {fileID: 3102054344968303150}
   m_Layer: 0
   m_Name: Boss
   m_TagString: Untagged
@@ -2684,6 +2685,55 @@ MonoBehaviour:
   _hitFlashEmissionColor: {r: 1.3, g: 0.12, b: 0.08, a: 1}
   _deathFadeDuration: 0.65
   _deadBaseColor: {r: 0.55, g: 0.48, b: 0.48, a: 1}
+--- !u!114 &3102054344968303150
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3708191978934035029}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f6b0fb3de60f80346b2439d4cddc80fb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: HotUpdate::Game.HotUpdate.BossSkillController
+  _zombie: {fileID: 1463163543917476734}
+  _initialSkillDelay: 2.8
+  _phaseOneCooldown: 5.4
+  _phaseTwoCooldown: 3.7
+  _enrageHealthThreshold: 0.5
+  _enrageSpeedMultiplier: 1.22
+  _chargeMinRange: 4.5
+  _chargeMaxRange: 16
+  _chargeWindupDuration: 0.9
+  _chargeEnragedWindupDuration: 0.7
+  _chargeTrackingDuration: 0.45
+  _chargeSpeed: 18.5
+  _chargeEnragedSpeed: 21.5
+  _chargeMaxDistance: 11.5
+  _chargeEnragedMaxDistance: 13.5
+  _chargeLaneWidth: 2.4
+  _chargeHitRadius: 1.35
+  _chargeDamage: 42
+  _chargeEnragedDamage: 52
+  _chargeRecoverDuration: 0.55
+  _chargeEnragedRecoverDuration: 0.4
+  _slamMaxRange: 6.5
+  _slamAlternateMaxRange: 8
+  _slamWindupDuration: 1
+  _slamEnragedWindupDuration: 0.8
+  _slamRadius: 5.2
+  _slamEnragedRadius: 6.4
+  _slamDamage: 38
+  _slamEnragedDamage: 48
+  _slamShockwaveDuration: 0.35
+  _slamRecoverDuration: 0.5
+  _slamEnragedRecoverDuration: 0.38
+  _enragedOrbCount: 8
+  _enragedOrbSpeed: 9.5
+  _enragedOrbMaxRange: 14
+  _enragedOrbDamage: 22
+  _enragedOrbSpawnHeight: 0.9
 --- !u!1 &3723830690252825824
 GameObject:
   m_ObjectHideFlags: 0

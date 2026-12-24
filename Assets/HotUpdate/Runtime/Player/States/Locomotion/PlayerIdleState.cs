@@ -22,6 +22,13 @@ namespace Game.HotUpdate
         {
             ctx.UpdateAim(dt);
 
+            if (ctx.IsDashing)
+            {
+                ctx.UpdateIdlePhysics(dt);
+                ctx.UpdateLocomotionAnimator(dt);
+                return;
+            }
+
             if (ctx.HasMoveInput)
             {
                 if (ctx.ChangeLocomotionState(PlayerLocomotionStateId.Move)

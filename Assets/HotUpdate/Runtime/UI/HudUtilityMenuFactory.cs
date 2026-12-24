@@ -8,7 +8,7 @@ using UnityEngine.UI;
 namespace Game.HotUpdate
 {
     /// <summary>
-    /// 右上角「合成 [TAB] / 设置 [ESC]」常驻按钮与弹窗菜单工厂（统一 SciFiMenuStyle 切角青灰玻璃风格）。
+    /// 右上角「构筑/合成 [TAB] / 设置 [ESC]」常驻按钮与弹窗菜单工厂（统一 SciFiMenuStyle 切角青灰玻璃风格）。
     /// </summary>
     public static class HudUtilityMenuFactory
     {
@@ -34,7 +34,7 @@ namespace Game.HotUpdate
             GameObject topBarGo = new GameObject("HudUtilityBar", typeof(RectTransform));
             topBarGo.transform.SetParent(rootCanvas.transform, false);
             RectTransform topBarRect = topBarGo.GetComponent<RectTransform>();
-            SetAnchoredRect(topBarRect, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-24f, -20f), new Vector2(320f, 48f));
+            SetAnchoredRect(topBarRect, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-24f, -20f), new Vector2(344f, 48f));
 
             Canvas topBarCanvas = topBarGo.AddComponent<Canvas>();
             topBarCanvas.overrideSorting = true;
@@ -43,12 +43,12 @@ namespace Game.HotUpdate
 
             HudUtilityMenuController controller = topBarGo.AddComponent<HudUtilityMenuController>();
 
-            Button synergyQuickBtn = CreateButton("SynergyQuickBtn", topBarGo.transform, font, "合成 [TAB]", 18f, SciFiMenuStyle.TitleColor, out _);
-            SetAnchoredRect(synergyQuickBtn.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(150f, 44f));
-            synergyQuickBtn.onClick.AddListener(() => controller.OpenMenu(HudUtilityMenuController.TabSynergy));
+            Button synergyQuickBtn = CreateButton("SynergyQuickBtn", topBarGo.transform, font, "构筑/合成 [TAB]", 17f, SciFiMenuStyle.TitleColor, out _);
+            SetAnchoredRect(synergyQuickBtn.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(178f, 44f));
+            synergyQuickBtn.onClick.AddListener(() => controller.OpenMenu(HudUtilityMenuController.TabBuild));
 
-            Button settingsQuickBtn = CreateButton("SettingsQuickBtn", topBarGo.transform, font, "设置 [ESC]", 18f, SciFiMenuStyle.LabelColor, out _);
-            SetAnchoredRect(settingsQuickBtn.GetComponent<RectTransform>(), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(158f, 44f));
+            Button settingsQuickBtn = CreateButton("SettingsQuickBtn", topBarGo.transform, font, "设置 [ESC]", 17f, SciFiMenuStyle.LabelColor, out _);
+            SetAnchoredRect(settingsQuickBtn.GetComponent<RectTransform>(), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(154f, 44f));
             settingsQuickBtn.onClick.AddListener(() => controller.OpenMenu(HudUtilityMenuController.TabSettings));
 
             // 2. 全屏弹窗菜单（独立子 Canvas，sortingOrder=60，默认禁用）
@@ -82,17 +82,21 @@ namespace Game.HotUpdate
             SciFiMenuStyle.ApplyPanelStyle(modalBg);
             modalBg.raycastTarget = true;
 
-            // 顶部标签栏
+            // 顶部标签栏：当前构筑 | 合成说明 | 游戏设置 | 关闭
             GameObject tabBarGo = new GameObject("TabBar", typeof(RectTransform));
             tabBarGo.transform.SetParent(modalGo.transform, false);
             SetAnchoredRect(tabBarGo.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -26f), new Vector2(-64f, 52f));
 
+            Button buildTabBtn = CreateButton("BuildTabBtn", tabBarGo.transform, font, "当前构筑", 22f, SciFiMenuStyle.TitleColor, out Image buildTabBg);
+            SetAnchoredRect(buildTabBtn.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(176f, 48f));
+            buildTabBtn.onClick.AddListener(() => controller.SwitchTab(HudUtilityMenuController.TabBuild));
+
             Button synergyTabBtn = CreateButton("SynergyTabBtn", tabBarGo.transform, font, "合成说明", 22f, SciFiMenuStyle.TitleColor, out Image synergyTabBg);
-            SetAnchoredRect(synergyTabBtn.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(184f, 48f));
+            SetAnchoredRect(synergyTabBtn.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(188f, 0f), new Vector2(176f, 48f));
             synergyTabBtn.onClick.AddListener(() => controller.SwitchTab(HudUtilityMenuController.TabSynergy));
 
             Button settingsTabBtn = CreateButton("SettingsTabBtn", tabBarGo.transform, font, "游戏设置", 22f, SciFiMenuStyle.TitleColor, out Image settingsTabBg);
-            SetAnchoredRect(settingsTabBtn.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(198f, 0f), new Vector2(184f, 48f));
+            SetAnchoredRect(settingsTabBtn.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(376f, 0f), new Vector2(176f, 48f));
             settingsTabBtn.onClick.AddListener(() => controller.SwitchTab(HudUtilityMenuController.TabSettings));
 
             Button closeBtn = CreateButton("CloseBtn", tabBarGo.transform, font, "关闭 [ESC]", 19f, SciFiMenuStyle.LabelColor, out _);
@@ -102,8 +106,23 @@ namespace Game.HotUpdate
             // 分隔线
             CreateBar("HeaderDivider", modalGo.transform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -90f), new Vector2(-64f, 1.5f), new Color(0.482f, 0.914f, 0.969f, 0.25f));
 
+            // 当前构筑页
+            GameObject buildRoot = BuildCurrentBuildTab(
+                modalGo.transform,
+                font,
+                out TMP_Text buildStatsText,
+                out TMP_Text buildSummaryText,
+                out TMP_Text buildEmptyHintText,
+                out RectTransform buildListContent,
+                out ScrollRect buildScrollRect);
+
             // 合成说明页
-            GameObject synergyRoot = BuildSynergyTab(modalGo.transform, font, out HudUtilityMenuController.SynergyRowView[] synergyRows);
+            GameObject synergyRoot = BuildSynergyTab(
+                modalGo.transform,
+                font,
+                out HudUtilityMenuController.SynergyRowView[] synergyRows,
+                out TMP_Text synergyTipText,
+                out ScrollRect synergyScrollRect);
 
             // 游戏设置页
             GameObject settingsRoot = BuildSettingsTab(modalGo.transform, font, controller, out Slider volumeSlider, out TMP_Text volumeValueText);
@@ -117,15 +136,139 @@ namespace Game.HotUpdate
                 settingsTabBg,
                 volumeSlider,
                 volumeValueText,
-                synergyRows);
+                synergyRows,
+                buildRoot,
+                buildTabBg,
+                buildStatsText,
+                buildSummaryText,
+                buildEmptyHintText,
+                buildListContent,
+                buildScrollRect,
+                synergyTipText,
+                synergyScrollRect,
+                font);
 
             return controller;
+        }
+
+        private static GameObject BuildCurrentBuildTab(
+            Transform modalParent,
+            TMP_FontAsset font,
+            out TMP_Text statsText,
+            out TMP_Text summaryText,
+            out TMP_Text emptyHintText,
+            out RectTransform listContent,
+            out ScrollRect scrollRect)
+        {
+            GameObject root = new GameObject("BuildTabRoot", typeof(RectTransform));
+            root.transform.SetParent(modalParent, false);
+            RectTransform rt = root.GetComponent<RectTransform>();
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = new Vector2(32f, 28f);
+            rt.offsetMax = new Vector2(-32f, -106f);
+
+            // 左栏：战斗属性总览卡片 (360px 宽)
+            GameObject statsCard = new GameObject("StatsCard", typeof(RectTransform), typeof(Image));
+            statsCard.transform.SetParent(root.transform, false);
+            RectTransform statsCardRt = statsCard.GetComponent<RectTransform>();
+            statsCardRt.anchorMin = new Vector2(0f, 0f);
+            statsCardRt.anchorMax = new Vector2(0f, 1f);
+            statsCardRt.pivot = new Vector2(0f, 0.5f);
+            statsCardRt.anchoredPosition = Vector2.zero;
+            statsCardRt.sizeDelta = new Vector2(360f, 0f);
+
+            Image statsBg = statsCard.GetComponent<Image>();
+            statsBg.sprite = SciFiMenuStyle.CardSprite;
+            statsBg.type = Image.Type.Sliced;
+            statsBg.color = new Color(0.09f, 0.22f, 0.27f, 0.88f);
+            statsBg.raycastTarget = false;
+
+            TMP_Text statsTitle = CreateText("StatsTitle", statsCard.transform, font, "当前战斗属性", 24f, FontStyles.Bold, SciFiMenuStyle.TitleColor, TextAlignmentOptions.MidlineLeft);
+            SetAnchoredRect(statsTitle.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -18f), new Vector2(-48f, 36f));
+
+            CreateBar("StatsDivider", statsCard.transform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -62f), new Vector2(-48f, 1.5f), new Color(0.482f, 0.914f, 0.969f, 0.28f));
+
+            statsText = CreateText("BuildStatsText", statsCard.transform, font, string.Empty, 19f, FontStyles.Normal, SciFiMenuStyle.BodyColor, TextAlignmentOptions.TopLeft);
+            RectTransform statsBodyRt = statsText.rectTransform;
+            statsBodyRt.anchorMin = Vector2.zero;
+            statsBodyRt.anchorMax = Vector2.one;
+            statsBodyRt.offsetMin = new Vector2(24f, 20f);
+            statsBodyRt.offsetMax = new Vector2(-24f, -80f);
+            statsText.textWrappingMode = TextWrappingModes.Normal;
+            statsText.lineSpacing = 14f;
+
+            // 右栏：已获取词条滚动列表
+            GameObject rightCol = new GameObject("OwnedUpgradesColumn", typeof(RectTransform));
+            rightCol.transform.SetParent(root.transform, false);
+            RectTransform rightRt = rightCol.GetComponent<RectTransform>();
+            rightRt.anchorMin = Vector2.zero;
+            rightRt.anchorMax = Vector2.one;
+            rightRt.offsetMin = new Vector2(384f, 0f);
+            rightRt.offsetMax = Vector2.zero;
+
+            summaryText = CreateText("BuildSummaryText", rightCol.transform, font, "已获取词条 0 项  ·  累计 0 层  ·  神话觉醒 0 / 9", 19f, FontStyles.Normal, SciFiMenuStyle.LabelColor, TextAlignmentOptions.MidlineLeft);
+            SetAnchoredRect(summaryText.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 34f));
+
+            GameObject viewportGo = new GameObject("BuildScrollViewport", typeof(RectTransform), typeof(Image), typeof(RectMask2D), typeof(ScrollRect));
+            viewportGo.transform.SetParent(rightCol.transform, false);
+            RectTransform viewportRt = viewportGo.GetComponent<RectTransform>();
+            viewportRt.anchorMin = Vector2.zero;
+            viewportRt.anchorMax = Vector2.one;
+            viewportRt.offsetMin = new Vector2(0f, 0f);
+            viewportRt.offsetMax = new Vector2(-22f, -44f);
+            Image viewportBg = viewportGo.GetComponent<Image>();
+            viewportBg.color = new Color(0f, 0f, 0f, 0.001f);
+            viewportBg.raycastTarget = true;
+
+            GameObject contentGo = new GameObject("BuildScrollContent", typeof(RectTransform));
+            contentGo.transform.SetParent(viewportGo.transform, false);
+            listContent = contentGo.GetComponent<RectTransform>();
+            listContent.anchorMin = new Vector2(0f, 1f);
+            listContent.anchorMax = new Vector2(1f, 1f);
+            listContent.pivot = new Vector2(0.5f, 1f);
+            listContent.anchoredPosition = Vector2.zero;
+            listContent.sizeDelta = Vector2.zero;
+
+            emptyHintText = CreateText(
+                "BuildEmptyHintText",
+                viewportGo.transform,
+                font,
+                "尚未获取升级词条 —— 击败敌人升级即可开始构筑流派，可切到「合成说明」查看 9 套神话觉醒配方。",
+                20f,
+                FontStyles.Normal,
+                SciFiMenuStyle.MutedColor,
+                TextAlignmentOptions.Center);
+            RectTransform emptyRt = emptyHintText.rectTransform;
+            emptyRt.anchorMin = Vector2.zero;
+            emptyRt.anchorMax = Vector2.one;
+            emptyRt.offsetMin = new Vector2(36f, 36f);
+            emptyRt.offsetMax = new Vector2(-36f, -36f);
+            emptyHintText.textWrappingMode = TextWrappingModes.Normal;
+            emptyHintText.lineSpacing = 12f;
+
+            Scrollbar scrollbar = CreateVerticalScrollbar("BuildScrollbar", rightCol.transform, -44f);
+
+            scrollRect = viewportGo.GetComponent<ScrollRect>();
+            scrollRect.viewport = viewportRt;
+            scrollRect.content = listContent;
+            scrollRect.horizontal = false;
+            scrollRect.vertical = true;
+            scrollRect.movementType = ScrollRect.MovementType.Clamped;
+            scrollRect.scrollSensitivity = 36f;
+            scrollRect.verticalScrollbar = scrollbar;
+            scrollRect.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
+            scrollRect.verticalScrollbarSpacing = 6f;
+
+            return root;
         }
 
         private static GameObject BuildSynergyTab(
             Transform modalParent,
             TMP_FontAsset font,
-            out HudUtilityMenuController.SynergyRowView[] rows)
+            out HudUtilityMenuController.SynergyRowView[] rows,
+            out TMP_Text tipText,
+            out ScrollRect scrollRect)
         {
             GameObject root = new GameObject("SynergyTabRoot", typeof(RectTransform));
             root.transform.SetParent(modalParent, false);
@@ -135,10 +278,10 @@ namespace Game.HotUpdate
             rt.offsetMin = new Vector2(32f, 28f);
             rt.offsetMax = new Vector2(-32f, -106f);
 
-            TMP_Text tip = CreateText("SynergyTip", root.transform, font, "满足任意一组双前置词条后，对应的传说觉醒卡将在升级池中优先保底出现。", 19f, FontStyles.Normal, SciFiMenuStyle.LabelColor, TextAlignmentOptions.MidlineLeft);
-            SetAnchoredRect(tip.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 34f));
+            tipText = CreateText("SynergyTip", root.transform, font, "满足任意一组双前置词条且对局满 05:00 后，对应神话觉醒卡将在升级池中优先出现。", 19f, FontStyles.Normal, SciFiMenuStyle.LabelColor, TextAlignmentOptions.MidlineLeft);
+            SetAnchoredRect(tipText.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 34f));
 
-            var evolutions = new List<UpgradeDefinition>(4);
+            var evolutions = new List<UpgradeDefinition>(10);
             var all = DefaultUpgradeTable.All;
             for (int i = 0; i < all.Count; i++)
             {
@@ -149,20 +292,20 @@ namespace Game.HotUpdate
             }
 
             rows = new HudUtilityMenuController.SynergyRowView[evolutions.Count];
-            float cardHeight = 104f;
-            float spacing = 12f;
+            float cardHeight = HudUtilityMenuController.SynergyCardHeight;
+            float spacing = HudUtilityMenuController.SynergyCardSpacing;
             float totalContentHeight = evolutions.Count > 0
                 ? evolutions.Count * cardHeight + (evolutions.Count - 1) * spacing + 8f
                 : 0f;
 
-            // 滚动视口（容纳 8 套以上传说觉醒合成卡片）
+            // 滚动视口（右侧预留 22px 放置可见垂直滚动条）
             GameObject viewportGo = new GameObject("SynergyScrollViewport", typeof(RectTransform), typeof(Image), typeof(RectMask2D), typeof(ScrollRect));
             viewportGo.transform.SetParent(root.transform, false);
             RectTransform viewportRt = viewportGo.GetComponent<RectTransform>();
             viewportRt.anchorMin = Vector2.zero;
             viewportRt.anchorMax = Vector2.one;
             viewportRt.offsetMin = new Vector2(0f, 0f);
-            viewportRt.offsetMax = new Vector2(0f, -44f);
+            viewportRt.offsetMax = new Vector2(-22f, -44f);
             Image viewportBg = viewportGo.GetComponent<Image>();
             viewportBg.color = new Color(0f, 0f, 0f, 0.001f);
             viewportBg.raycastTarget = true;
@@ -176,13 +319,18 @@ namespace Game.HotUpdate
             contentRt.anchoredPosition = Vector2.zero;
             contentRt.sizeDelta = new Vector2(0f, totalContentHeight);
 
-            ScrollRect scrollRect = viewportGo.GetComponent<ScrollRect>();
+            Scrollbar scrollbar = CreateVerticalScrollbar("SynergyScrollbar", root.transform, -44f);
+
+            scrollRect = viewportGo.GetComponent<ScrollRect>();
             scrollRect.viewport = viewportRt;
             scrollRect.content = contentRt;
             scrollRect.horizontal = false;
             scrollRect.vertical = true;
             scrollRect.movementType = ScrollRect.MovementType.Clamped;
             scrollRect.scrollSensitivity = 36f;
+            scrollRect.verticalScrollbar = scrollbar;
+            scrollRect.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
+            scrollRect.verticalScrollbarSpacing = 6f;
 
             for (int i = 0; i < evolutions.Count; i++)
             {
@@ -191,7 +339,8 @@ namespace Game.HotUpdate
 
                 GameObject cardGo = new GameObject($"SynergyRow_{def.Id}", typeof(RectTransform), typeof(Image));
                 cardGo.transform.SetParent(contentGo.transform, false);
-                SetAnchoredRect(cardGo.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(0f, cardHeight));
+                RectTransform cardRt = cardGo.GetComponent<RectTransform>();
+                SetAnchoredRect(cardRt, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(0f, cardHeight));
 
                 Image bg = cardGo.GetComponent<Image>();
                 bg.sprite = SciFiMenuStyle.CardSprite;
@@ -205,10 +354,10 @@ namespace Game.HotUpdate
                 SetAnchoredRect(title.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(24f, -12f), new Vector2(280f, 34f));
 
                 TMP_Text req = CreateText("Req", cardGo.transform, font, string.Empty, 19f, FontStyles.Normal, SciFiMenuStyle.LabelColor, TextAlignmentOptions.MidlineLeft);
-                SetAnchoredRect(req.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(300f, -12f), new Vector2(-460f, 34f));
+                SetAnchoredRect(req.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, 1f), new Vector2(300f, -12f), new Vector2(-554f, 34f));
 
                 TMP_Text status = CreateText("Status", cardGo.transform, font, "未解锁", 18f, FontStyles.Bold, SciFiMenuStyle.MutedColor, TextAlignmentOptions.MidlineRight);
-                SetAnchoredRect(status.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-22f, -12f), new Vector2(150f, 34f));
+                SetAnchoredRect(status.rectTransform, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-22f, -12f), new Vector2(220f, 34f));
 
                 TMP_Text desc = CreateText("Desc", cardGo.transform, font, def.Description.Replace("\n", "  "), 19f, FontStyles.Normal, SciFiMenuStyle.BodyColor, TextAlignmentOptions.MidlineLeft);
                 desc.textWrappingMode = TextWrappingModes.Normal;
@@ -217,6 +366,8 @@ namespace Game.HotUpdate
                 rows[i] = new HudUtilityMenuController.SynergyRowView
                 {
                     EvolutionId = def.Id,
+                    OriginalOrder = i,
+                    CardRect = cardRt,
                     TitleText = title,
                     RequirementText = req,
                     StatusText = status,
@@ -226,6 +377,56 @@ namespace Game.HotUpdate
             }
 
             return root;
+        }
+
+        private static Scrollbar CreateVerticalScrollbar(string name, Transform parent, float topOffset)
+        {
+            GameObject scrollbarGo = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Scrollbar));
+            scrollbarGo.transform.SetParent(parent, false);
+            RectTransform sbRt = scrollbarGo.GetComponent<RectTransform>();
+            sbRt.anchorMin = new Vector2(1f, 0f);
+            sbRt.anchorMax = new Vector2(1f, 1f);
+            sbRt.pivot = new Vector2(1f, 0.5f);
+            sbRt.offsetMin = new Vector2(-14f, 0f);
+            sbRt.offsetMax = new Vector2(0f, topOffset);
+
+            Image trackImg = scrollbarGo.GetComponent<Image>();
+            trackImg.sprite = SciFiMenuStyle.SliderTrackSprite;
+            trackImg.type = Image.Type.Sliced;
+            trackImg.color = new Color(0.22f, 0.44f, 0.52f, 0.65f);
+            trackImg.raycastTarget = true;
+
+            GameObject slideAreaGo = new GameObject("Sliding Area", typeof(RectTransform));
+            slideAreaGo.transform.SetParent(scrollbarGo.transform, false);
+            RectTransform slideRt = slideAreaGo.GetComponent<RectTransform>();
+            slideRt.anchorMin = Vector2.zero;
+            slideRt.anchorMax = Vector2.one;
+            slideRt.offsetMin = new Vector2(2f, 4f);
+            slideRt.offsetMax = new Vector2(-2f, -4f);
+
+            GameObject handleGo = new GameObject("Handle", typeof(RectTransform), typeof(Image));
+            handleGo.transform.SetParent(slideAreaGo.transform, false);
+            RectTransform handleRt = handleGo.GetComponent<RectTransform>();
+            StretchFull(handleRt);
+
+            Image handleImg = handleGo.GetComponent<Image>();
+            handleImg.sprite = SciFiMenuStyle.SliderFillSprite;
+            handleImg.type = Image.Type.Sliced;
+            handleImg.color = SciFiMenuStyle.AccentCyan;
+            handleImg.raycastTarget = true;
+
+            Scrollbar scrollbar = scrollbarGo.GetComponent<Scrollbar>();
+            scrollbar.direction = Scrollbar.Direction.BottomToTop;
+            scrollbar.handleRect = handleRt;
+            scrollbar.targetGraphic = handleImg;
+            scrollbar.transition = Selectable.Transition.ColorTint;
+            ColorBlock cb = scrollbar.colors;
+            cb.normalColor = Color.white;
+            cb.highlightedColor = SciFiMenuStyle.ButtonHoverTint;
+            cb.pressedColor = SciFiMenuStyle.ButtonActiveTint;
+            cb.selectedColor = Color.white;
+            scrollbar.colors = cb;
+            return scrollbar;
         }
 
         private static GameObject BuildSettingsTab(
@@ -265,7 +466,7 @@ namespace Game.HotUpdate
             // 操作说明切角卡片
             GameObject ctrlCard = new GameObject("ControlsCard", typeof(RectTransform), typeof(Image));
             ctrlCard.transform.SetParent(root.transform, false);
-            SetAnchoredRect(ctrlCard.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -158f), new Vector2(0f, 186f));
+            SetAnchoredRect(ctrlCard.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -158f), new Vector2(0f, 212f));
             Image ctrlCardBg = ctrlCard.GetComponent<Image>();
             ctrlCardBg.sprite = SciFiMenuStyle.CardSprite;
             ctrlCardBg.type = Image.Type.Sliced;
@@ -279,25 +480,29 @@ namespace Game.HotUpdate
                 "CtrlBody",
                 ctrlCard.transform,
                 font,
-                "WASD  ：移动走位          鼠标左键：瞄准并射击\nR     ：主动换弹          1 / 2 / 3：升级快速选卡\nTAB   ：合成说明          ESC：游戏设置（均自动暂停）",
-                21f,
+                "WASD       ：移动走位              鼠标左键：瞄准并射击\nSpace/Shift：战术冲刺（无敌穿怪脱困）\nR          ：主动换弹/刷新选卡      1 / 2 / 3：升级快速选卡\nTAB        ：当前构筑/合成          ESC：游戏设置（均自动暂停）",
+                20f,
                 FontStyles.Normal,
                 SciFiMenuStyle.BodyColor,
                 TextAlignmentOptions.TopLeft);
-            ctrlBody.lineSpacing = 18f;
+            ctrlBody.lineSpacing = 14f;
             SetAnchoredRect(ctrlBody.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -20f), new Vector2(-56f, -68f));
 
-            // 底部切角按钮行
-            Button resumeBtn = CreateButton("ResumeBtn", root.transform, font, "继续游戏", 25f, SciFiMenuStyle.TitleColor, out _);
-            SetAnchoredRect(resumeBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-260f, 22f), new Vector2(220f, 58f));
+            // 底部切角按钮行（4 按钮居中对齐）
+            Button resumeBtn = CreateButton("ResumeBtn", root.transform, font, "继续游戏", 22f, SciFiMenuStyle.TitleColor, out _);
+            SetAnchoredRect(resumeBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-318f, 22f), new Vector2(196f, 56f));
             resumeBtn.onClick.AddListener(controller.CloseMenu);
 
-            Button restartBtn = CreateButton("RestartBtn", root.transform, font, "重新开始", 25f, SciFiMenuStyle.AccentGold, out _);
-            SetAnchoredRect(restartBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 22f), new Vector2(220f, 58f));
+            Button restartBtn = CreateButton("RestartBtn", root.transform, font, "重新开始", 22f, SciFiMenuStyle.AccentGold, out _);
+            SetAnchoredRect(restartBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-106f, 22f), new Vector2(196f, 56f));
             restartBtn.onClick.AddListener(controller.RestartGame);
 
-            Button quitBtn = CreateButton("QuitBtn", root.transform, font, "退出游戏", 25f, SciFiMenuStyle.DangerColor, out _);
-            SetAnchoredRect(quitBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(260f, 22f), new Vector2(220f, 58f));
+            Button mainMenuBtn = CreateButton("MainMenuBtn", root.transform, font, "返回主菜单", 22f, SciFiMenuStyle.LabelColor, out _);
+            SetAnchoredRect(mainMenuBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(106f, 22f), new Vector2(196f, 56f));
+            mainMenuBtn.onClick.AddListener(controller.ReturnToMainMenu);
+
+            Button quitBtn = CreateButton("QuitBtn", root.transform, font, "退出游戏", 22f, SciFiMenuStyle.DangerColor, out _);
+            SetAnchoredRect(quitBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(318f, 22f), new Vector2(196f, 56f));
             quitBtn.onClick.AddListener(controller.QuitGame);
 
             return root;

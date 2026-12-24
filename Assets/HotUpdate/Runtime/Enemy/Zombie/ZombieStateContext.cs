@@ -595,6 +595,11 @@ namespace Game.HotUpdate
                     col.enabled = enabled;
                 }
             }
+
+            if (enabled)
+            {
+                CharacterCollisionFilter.RefreshEnemyColliders(_hitColliders);
+            }
         }
 
         /// <summary>

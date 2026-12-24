@@ -268,7 +268,14 @@ namespace Game.HotUpdate
 
             fireDirection.Normalize();
 
-            SpawnAndLaunchBullet(muzzlePos, fireDirection);
+            float shotDamageMul = 1f;
+            int shotBonusPierce = 0;
+            if (_upgradeState != null)
+            {
+                _upgradeState.TryGetFinalRoundBonus(_currentAmmo, out shotDamageMul, out shotBonusPierce);
+            }
+
+            SpawnAndLaunchBullet(muzzlePos, fireDirection, shotDamageMul, shotBonusPierce);
 
             _currentAmmo--;
             float effectiveInterval = _fireInterval / Mathf.Max(0.1f, _bonusFireRateMultiplier);
@@ -420,14 +427,14 @@ namespace Game.HotUpdate
             _multishotSpreadAngle = Mathf.Max(0f, totalSpreadAngleDegrees);
         }
 
-        private void SpawnAndLaunchBullet(Vector3 origin, Vector3 direction)
+        private void SpawnAndLaunchBullet(Vector3 origin, Vector3 direction, float shotDamageMultiplier = 1f, int shotBonusPierce = 0)
         {
             EnsurePoolContainer();
 
             int count = Mathf.Max(1, _multishotCount);
             if (count == 1 || _multishotSpreadAngle <= 0.01f)
             {
-                LaunchSingleBullet(origin, direction);
+                LaunchSingleBullet(origin, direction, shotDamageMultiplier, shotBonusPierce);
                 return;
             }
 
@@ -437,11 +444,11 @@ namespace Game.HotUpdate
             {
                 float yawOffset = -halfSpread + step * i;
                 Vector3 spreadDir = Quaternion.AngleAxis(yawOffset, Vector3.up) * direction;
-                LaunchSingleBullet(origin, spreadDir.normalized);
+                LaunchSingleBullet(origin, spreadDir.normalized, shotDamageMultiplier, shotBonusPierce);
             }
         }
 
-        private void LaunchSingleBullet(Vector3 origin, Vector3 direction)
+        private void LaunchSingleBullet(Vector3 origin, Vector3 direction, float shotDamageMultiplier = 1f, int shotBonusPierce = 0)
         {
             BulletProjectile bullet = _bulletPool.Count > 0 ? _bulletPool.Pop() : CreateBulletInstance();
             bullet.SetIgnoredRoot(transform.root);
@@ -450,11 +457,11 @@ namespace Game.HotUpdate
                 direction,
                 _bulletSpeed * _projectileSpeedMultiplier,
                 _maxRange * _projectileRangeMultiplier,
-                _damage * _bonusDamageMultiplier,
+                _damage * _bonusDamageMultiplier * shotDamageMultiplier,
                 _hitLayerMask,
                 _releaseBulletAction,
                 _bulletHitAction,
-                _bulletPierceCount);
+                _bulletPierceCount + shotBonusPierce);
         }
 
         private BulletProjectile CreateBulletInstance()

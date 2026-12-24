@@ -1615,6 +1615,17 @@ MonoBehaviour:
   _minAimDistance: 0.35
   _aimPlaneHeightOffset: 1.66
   _hitDuration: 0.333
+  _dashSpeed: 15.5
+  _dashDuration: 0.22
+  _dashCooldown: 3.2
+  _dashInvulnerabilityDuration: 0.28
+  _dashPushRadius: 2
+  _dashPushSpeed: 8
+  _damageEscapeGraceDuration: 0.8
+  _damageEscapeSpeedBoostDuration: 0.55
+  _damageEscapeSpeedMultiplier: 1.18
+  _damagePushRadius: 2.25
+  _damagePushSpeed: 6.2
 --- !u!114 &3982099715845067009
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1629,7 +1640,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: HotUpdate::Game.HotUpdate.PlayerHealth
   _playerController: {fileID: 8178118367796066783}
   _maxHealth: 100
-  _invulnerabilityDuration: 0.5
+  _invulnerabilityDuration: 0.8
   _triggerPlayerHitOnDamage: 1
 --- !u!114 &6764279988719684633
 MonoBehaviour:

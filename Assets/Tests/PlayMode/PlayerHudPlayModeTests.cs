@@ -184,6 +184,7 @@ namespace Game.Tests.PlayMode
             health.OnHealthChanged += (cur, max, delta) => changedCount++;
             health.OnDied += _ => diedFired = true;
 
+            health.ConfigureForTesting(invulnerabilityDuration: 0f);
             Assert.IsTrue(health.TakeDamage(30f));
             Assert.AreEqual(70f, health.CurrentHealth, 0.001f);
             Assert.AreEqual(PlayerActionStateId.Hit, playerCtrl.CurrentActionState, "受非致命伤害应触发玩家进入 Hit 状态。");
@@ -371,6 +372,7 @@ namespace Game.Tests.PlayMode
 
             var spawnerGo = Track(new GameObject("TestHudSpawner"));
             var spawner = spawnerGo.AddComponent<EnemySpawner>();
+            spawner.SetAutoBootstrapGameUi(false);
             var entry = new EnemySpawnEntry(
                 enemyId: "Zombie",
                 prefab: zombiePrefab,

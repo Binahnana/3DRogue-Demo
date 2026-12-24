@@ -1,6 +1,7 @@
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
 
 namespace Game.HotUpdate
 {
@@ -13,7 +14,11 @@ namespace Game.HotUpdate
         /// <summary>玩家确认选择某张卡片的回调委托。</summary>
         public delegate void CardSelectedHandler(int cardIndex);
 
+        /// <summary>玩家请求刷新当前候选卡片的回调委托。</summary>
+        public delegate void RerollRequestedHandler();
+
         public event CardSelectedHandler OnCardSelected;
+        public event RerollRequestedHandler OnRerollRequested;
 
         [Header("Canvas 与容器")]
         [SerializeField] private Canvas _panelCanvas;
@@ -24,6 +29,10 @@ namespace Game.HotUpdate
         [SerializeField] private TMP_Text _titleText;
         [SerializeField] private TMP_Text _subtitleText;
         [SerializeField] private TMP_Text _hintText;
+
+        [Header("刷新按钮")]
+        [SerializeField] private Button _rerollButton;
+        [SerializeField] private TMP_Text _rerollButtonText;
 
         [Header("卡片槽位（长度 3）")]
         [SerializeField] private UpgradeCardView[] _cardViews = new UpgradeCardView[3];
@@ -38,8 +47,10 @@ namespace Game.HotUpdate
         private bool _isLocked;
         private bool _isWaitingSelectionFeedback;
         private int _activeCardCount;
+        private int _rerollCharges;
         private int _pendingSelectedIndex = -1;
         private float _openElapsed;
+        private float _entranceElapsed;
         private float _selectionFeedbackTimer;
 
         /// <summary>面板当前是否处于显示状态。</summary>
@@ -64,7 +75,9 @@ namespace Game.HotUpdate
             TMP_Text titleText,
             TMP_Text subtitleText,
             TMP_Text hintText,
-            UpgradeCardView[] cardViews)
+            UpgradeCardView[] cardViews,
+            Button rerollButton = null,
+            TMP_Text rerollButtonText = null)
         {
             UnsubscribeCardEvents();
 
@@ -75,6 +88,8 @@ namespace Game.HotUpdate
             _subtitleText = subtitleText;
             _hintText = hintText;
             _cardViews = cardViews;
+            _rerollButton = rerollButton;
+            _rerollButtonText = rerollButtonText;
 
             SubscribeCardEvents();
             ApplyHiddenStateImmediate();
@@ -94,6 +109,7 @@ namespace Game.HotUpdate
 
             float udt = Time.unscaledDeltaTime;
             _openElapsed += udt;
+            _entranceElapsed += udt;
 
             UpdateEntranceAnimation();
 
@@ -136,13 +152,16 @@ namespace Game.HotUpdate
             int currentLevel,
             int pendingIndex,
             int pendingTotal,
-            int[] currentStacks)
+            int[] currentStacks,
+            int rerollCharges = 0,
+            string[] synergyCues = null)
         {
             _isOpen = true;
             _isLocked = false;
             _isWaitingSelectionFeedback = false;
             _pendingSelectedIndex = -1;
             _openElapsed = 0f;
+            _entranceElapsed = 0f;
 
             if (_panelCanvas != null)
             {
@@ -161,11 +180,11 @@ namespace Game.HotUpdate
                 _contentRoot.localScale = new Vector3(_entranceStartScale, _entranceStartScale, 1f);
             }
 
-            BindChoices(choices, choiceCount, currentLevel, pendingIndex, pendingTotal, currentStacks);
+            BindChoices(choices, choiceCount, currentLevel, pendingIndex, pendingTotal, currentStacks, rerollCharges, synergyCues);
         }
 
         /// <summary>
-        /// 连升多级时复用当前面板刷新下一组候选词条。
+        /// 连升多级或刷新选项时复用当前面板刷新候选词条。
         /// </summary>
         public void RefreshChoices(
             UpgradeDefinition[] choices,
@@ -173,14 +192,40 @@ namespace Game.HotUpdate
             int currentLevel,
             int pendingIndex,
             int pendingTotal,
-            int[] currentStacks)
+            int[] currentStacks,
+            int rerollCharges = 0,
+            string[] synergyCues = null)
         {
             _isLocked = false;
             _isWaitingSelectionFeedback = false;
             _pendingSelectedIndex = -1;
             _openElapsed = 0f;
+            _entranceElapsed = _entranceDuration;
 
-            BindChoices(choices, choiceCount, currentLevel, pendingIndex, pendingTotal, currentStacks);
+            if (_canvasGroup != null)
+            {
+                _canvasGroup.alpha = 1f;
+            }
+
+            if (_contentRoot != null)
+            {
+                _contentRoot.localScale = Vector3.one;
+            }
+
+            BindChoices(choices, choiceCount, currentLevel, pendingIndex, pendingTotal, currentStacks, rerollCharges, synergyCues);
+        }
+
+        /// <summary>
+        /// 请求刷新当前候选词条（供按钮点击与 R 键共用）。
+        /// </summary>
+        public void RequestReroll()
+        {
+            if (!_isOpen || _isLocked || _isWaitingSelectionFeedback || _openElapsed < _inputLockDuration || _rerollCharges <= 0)
+            {
+                return;
+            }
+
+            OnRerollRequested?.Invoke();
         }
 
         /// <summary>
@@ -237,9 +282,12 @@ namespace Game.HotUpdate
             int currentLevel,
             int pendingIndex,
             int pendingTotal,
-            int[] currentStacks)
+            int[] currentStacks,
+            int rerollCharges,
+            string[] synergyCues)
         {
             _activeCardCount = Mathf.Max(0, choiceCount);
+            _rerollCharges = Mathf.Max(0, rerollCharges);
 
             if (_titleText != null)
             {
@@ -255,8 +303,10 @@ namespace Game.HotUpdate
 
             if (_hintText != null)
             {
-                _hintText.text = "点击卡片或按  [1]  [2]  [3]  选择";
+                _hintText.text = "点击卡片或按  [1] [2] [3]  选择   ·   按  [R]  刷新选项";
             }
+
+            UpdateRerollButtonVisual();
 
             if (_cardViews == null)
             {
@@ -274,7 +324,8 @@ namespace Game.HotUpdate
                 if (choices != null && i < _activeCardCount)
                 {
                     int stack = currentStacks != null && i < currentStacks.Length ? currentStacks[i] : 0;
-                    view.Bind(i, choices[i], stack);
+                    string cue = synergyCues != null && i < synergyCues.Length ? synergyCues[i] : null;
+                    view.Bind(i, choices[i], stack, null, cue);
                 }
                 else
                 {
@@ -283,10 +334,33 @@ namespace Game.HotUpdate
             }
         }
 
+        private void UpdateRerollButtonVisual()
+        {
+            bool canReroll = _rerollCharges > 0;
+            if (_rerollButton != null)
+            {
+                _rerollButton.interactable = canReroll;
+            }
+
+            if (_rerollButtonText != null)
+            {
+                if (canReroll)
+                {
+                    _rerollButtonText.text = $"刷新选项 [R]  (剩余 {_rerollCharges})";
+                    _rerollButtonText.color = SciFiMenuStyle.AccentCyan;
+                }
+                else
+                {
+                    _rerollButtonText.text = "刷新次数已用尽";
+                    _rerollButtonText.color = SciFiMenuStyle.MutedColor;
+                }
+            }
+        }
+
         private void UpdateEntranceAnimation()
         {
             float progress = _entranceDuration > 0.001f
-                ? Mathf.Clamp01(_openElapsed / _entranceDuration)
+                ? Mathf.Clamp01(_entranceElapsed / _entranceDuration)
                 : 1f;
             float eased = 1f - (1f - progress) * (1f - progress);
 
@@ -322,6 +396,10 @@ namespace Game.HotUpdate
             {
                 SelectCard(2);
             }
+            else if (keyboard.rKey.wasPressedThisFrame)
+            {
+                RequestReroll();
+            }
         }
 
         private void HandleCardClicked(int slotIndex)
@@ -331,6 +409,12 @@ namespace Game.HotUpdate
 
         private void SubscribeCardEvents()
         {
+            if (_rerollButton != null)
+            {
+                _rerollButton.onClick.RemoveListener(RequestReroll);
+                _rerollButton.onClick.AddListener(RequestReroll);
+            }
+
             if (_cardViews == null)
             {
                 return;
@@ -348,6 +432,11 @@ namespace Game.HotUpdate
 
         private void UnsubscribeCardEvents()
         {
+            if (_rerollButton != null)
+            {
+                _rerollButton.onClick.RemoveListener(RequestReroll);
+            }
+
             if (_cardViews == null)
             {
                 return;

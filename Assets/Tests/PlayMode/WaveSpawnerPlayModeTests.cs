@@ -104,6 +104,12 @@ namespace Game.Tests.PlayMode
             return (playerGo, exp, enemySpawner, waveSpawner);
         }
 
+        private static int ComputeScaledExp(int baseExp, float hpMultiplier)
+        {
+            float expHpScale = hpMultiplier > 1f ? Mathf.Sqrt(hpMultiplier) : 1f;
+            return baseExp > 0 ? Mathf.Max(baseExp, Mathf.RoundToInt(baseExp * expHpScale)) : 0;
+        }
+
         private static void SetBoolField(object target, string fieldName, bool value)
         {
             var field = target.GetType().GetField(fieldName, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
@@ -205,7 +211,7 @@ namespace Game.Tests.PlayMode
             int expBefore = exp.TotalExp;
             enemySpawner.ActiveEnemies[0].NotifyKilled();
             Assert.AreEqual(wave2.maxActiveEnemies - 1, waveSpawner.ActiveEnemyCount, "击杀回池后存活数应减 1。");
-            Assert.AreEqual(expBefore + wave2.normalExpReward, exp.TotalExp, "击杀普通怪应结算波次 normalExpReward。");
+            Assert.AreEqual(expBefore + ComputeScaledExp(wave2.normalExpReward, wave2.hpMultiplier), exp.TotalExp, "击杀普通怪应结算波次缩放后的 normalExpReward。");
 
             waveSpawner.StepForTesting(wave2.spawnInterval);
             Assert.AreEqual(wave2.maxActiveEnemies, waveSpawner.ActiveEnemyCount, "有空位后下一次 tick 应恢复补刷至上限。");
@@ -268,7 +274,7 @@ namespace Game.Tests.PlayMode
 
             int expBefore = exp.TotalExp;
             eliteTracker.NotifyKilled();
-            Assert.AreEqual(expBefore + wave2.eliteExpReward, exp.TotalExp, "击杀精英怪应结算波次 eliteExpReward。");
+            Assert.AreEqual(expBefore + ComputeScaledExp(wave2.eliteExpReward, wave2.hpMultiplier), exp.TotalExp, "击杀精英怪应结算波次缩放后的 eliteExpReward。");
         }
 
         [UnityTest]
@@ -317,7 +323,7 @@ namespace Game.Tests.PlayMode
             // 击杀 Boss 并验证 bossExpReward
             int expBefore = exp.TotalExp;
             bossTracker.NotifyKilled();
-            Assert.AreEqual(expBefore + wave7.bossExpReward, exp.TotalExp, "击杀关底 Boss 应结算 bossExpReward。");
+            Assert.AreEqual(expBefore + ComputeScaledExp(wave7.bossExpReward, wave7.hpMultiplier * 4.0f), exp.TotalExp, "击杀关底占位 Boss 应结算波次缩放后的 bossExpReward。");
 
             // 作为普通精英再次从对象池取出同一实例，验证缩放、标记、移速全部精确还原
             EnemySpawnTracker reusedElite = enemySpawner.SpawnById(
@@ -396,7 +402,7 @@ namespace Game.Tests.PlayMode
 
             int expBefore = exp.TotalExp;
             bossTracker.NotifyKilled();
-            Assert.AreEqual(expBefore + wave7.bossExpReward, exp.TotalExp, "击杀正式 Boss 应结算波次 bossExpReward。");
+            Assert.AreEqual(expBefore + ComputeScaledExp(wave7.bossExpReward, wave7.hpMultiplier), exp.TotalExp, "击杀正式 Boss 应结算波次缩放后的 bossExpReward。");
         }
 
         [UnityTest]

@@ -14,8 +14,8 @@ namespace Game.HotUpdate
         private const int MaxBurnStacks = 5;
         private const int MaxPoisonStacks = 8;
         private const float MaxSlowRatio = 0.60f;
-        private const float IndicatorHeightOffset = 2.25f;
-        private const float IndicatorSpacing = 0.34f;
+        private const float IndicatorHeightOffset = 2.02f;
+        private const float IndicatorSpacing = 0.24f;
         private const float TintBlendStrength = 0.68f;
 
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
@@ -547,14 +547,14 @@ namespace Game.HotUpdate
             float parentScale = Mathf.Max(0.25f, transform.localScale.y);
             _indicatorRoot.localPosition = new Vector3(0f, IndicatorHeightOffset / parentScale + 0.12f * Mathf.Sin(timeNow * 5f), 0f);
             float invScale = 1f / parentScale;
-            float pulse = 1f + 0.16f * Mathf.Sin(timeNow * 9f);
+            float pulse = 1f + 0.09f * Mathf.Sin(timeNow * 9f);
 
             float startX = -0.5f * (count - 1) * IndicatorSpacing * invScale;
             int idx = 0;
 
-            PlaceBadge(_burnBadge, showBurn, startX + idx * IndicatorSpacing * invScale, (0.20f + _burnStacks * 0.025f) * pulse * invScale, ref idx);
-            PlaceBadge(_poisonBadge, showPoison, startX + idx * IndicatorSpacing * invScale, (0.19f + _poisonStacks * 0.018f) * pulse * invScale, ref idx);
-            PlaceBadge(_slowBadge, showSlow, startX + idx * IndicatorSpacing * invScale, (0.22f + _slowRatio * 0.12f) * pulse * invScale, ref idx);
+            PlaceBadge(_burnBadge, showBurn, startX + idx * IndicatorSpacing * invScale, (0.13f + _burnStacks * 0.015f) * pulse * invScale, ref idx);
+            PlaceBadge(_poisonBadge, showPoison, startX + idx * IndicatorSpacing * invScale, (0.125f + _poisonStacks * 0.012f) * pulse * invScale, ref idx);
+            PlaceBadge(_slowBadge, showSlow, startX + idx * IndicatorSpacing * invScale, (0.14f + _slowRatio * 0.07f) * pulse * invScale, ref idx);
         }
 
         private static void PlaceBadge(Transform badge, bool visible, float localX, float scale, ref int index)

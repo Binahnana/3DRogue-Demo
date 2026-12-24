@@ -212,7 +212,19 @@ namespace Game.HotUpdate
                     CurrentPlayer.GetComponent<PlayerInputHandler>(),
                     ActiveWaveSpawner,
                     ActiveEnemySpawner,
-                    FindFirstObjectByType<CrosshairCursorController>());
+                    FindFirstObjectByType<CrosshairCursorController>(),
+                    CurrentPlayerUpgradeState);
+            }
+
+            WaveHudController waveHud = WaveHudFactory.CreateOrFind();
+            if (waveHud != null)
+            {
+                waveHud.Bind(
+                    ActiveWaveSpawner,
+                    ActiveEnemySpawner,
+                    CurrentPlayer.transform,
+                    CurrentPlayer,
+                    CurrentPlayer.GetComponent<PistolWeapon>());
             }
 
             ActiveCamera = Camera.main;

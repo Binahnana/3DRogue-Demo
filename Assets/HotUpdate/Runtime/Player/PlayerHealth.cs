@@ -17,6 +17,14 @@ namespace Game.HotUpdate
         public delegate void HealthChangedHandler(float currentHealth, float maxHealth, float delta);
 
         /// <summary>
+        /// 护盾值变化回调委托（避免热更泛型触发 HybridCLR AOT 补充问题）。
+        /// </summary>
+        /// <param name="currentShield">变化后的当前护盾。</param>
+        /// <param name="maxShield">当前最大护盾上限。</param>
+        /// <param name="delta">本次变化量（消耗为负、增加为正、重置为 0）。</param>
+        public delegate void ShieldChangedHandler(float currentShield, float maxShield, float delta);
+
+        /// <summary>
         /// 玩家死亡回调委托。
         /// </summary>
         /// <param name="health">死亡的玩家生命组件。</param>
@@ -25,18 +33,22 @@ namespace Game.HotUpdate
         /// <summary>生命值或最大生命值变化事件。</summary>
         public event HealthChangedHandler OnHealthChanged;
 
+        /// <summary>临时护盾变化事件。</summary>
+        public event ShieldChangedHandler OnShieldChanged;
+
         /// <summary>玩家生命归零死亡事件。</summary>
         public event PlayerDiedHandler OnDied;
 
         [Header("引用与基础属性")]
         [SerializeField] private PlayerController _playerController;
         [SerializeField, Min(1f)] private float _maxHealth = 100f;
-        [SerializeField, Min(0f)] private float _invulnerabilityDuration = 0.5f;
+        [SerializeField, Min(0f)] private float _invulnerabilityDuration = 0.8f;
         [SerializeField] private bool _triggerPlayerHitOnDamage = true;
 
         private bool _isInitialized;
         private bool _isAlive = true;
         private float _currentHealth;
+        private float _currentShield;
         private float _lastDamageTime = -999f;
         private float _damageReductionRatio;
         private float _baseDamageReductionRatio;
@@ -113,6 +125,40 @@ namespace Game.HotUpdate
 
         /// <summary>最大生命值。</summary>
         public float MaxHealth => Mathf.Max(1f, _maxHealth);
+
+        /// <summary>当前临时护盾值。</summary>
+        public float CurrentShield
+        {
+            get
+            {
+                EnsureInitialized();
+                return _currentShield;
+            }
+        }
+
+        /// <summary>临时护盾上限（默认最大生命值的 50%）。</summary>
+        public float MaxShield => Mathf.Max(1f, MaxHealth * 0.5f);
+
+        /// <summary>增加临时护盾（仅存活状态下生效，夹紧至 MaxShield）。</summary>
+        public float AddShield(float amount)
+        {
+            EnsureInitialized();
+            if (!_isAlive || amount <= 0f || float.IsNaN(amount) || float.IsInfinity(amount))
+            {
+                return 0f;
+            }
+
+            float maxShield = MaxShield;
+            float previous = _currentShield;
+            _currentShield = Mathf.Min(maxShield, _currentShield + amount);
+            float actualDelta = _currentShield - previous;
+            if (actualDelta > 0.0001f)
+            {
+                OnShieldChanged?.Invoke(_currentShield, maxShield, actualDelta);
+            }
+
+            return actualDelta;
+        }
 
         /// <summary>当前生命值归一化比例（0~1）。</summary>
         public float NormalizedHealth
@@ -199,6 +245,29 @@ namespace Game.HotUpdate
 
             _lastDamageTime = Time.time;
 
+            if (_currentShield > 0.0001f)
+            {
+                float absorbed = Mathf.Min(_currentShield, amount);
+                _currentShield -= absorbed;
+                if (_currentShield < 0.0001f)
+                {
+                    _currentShield = 0f;
+                }
+
+                amount -= absorbed;
+                OnShieldChanged?.Invoke(_currentShield, MaxShield, -absorbed);
+            }
+
+            if (amount <= 0.0001f)
+            {
+                if (_playerController != null && !_playerController.IsDead)
+                {
+                    _playerController.NotifyDamagedEscapeGrace(_invulnerabilityDuration);
+                }
+
+                return true;
+            }
+
             float previous = _currentHealth;
             _currentHealth = Mathf.Max(0f, _currentHealth - amount);
             float actualDelta = _currentHealth - previous;
@@ -215,9 +284,17 @@ namespace Game.HotUpdate
 
                 OnDied?.Invoke(this);
             }
-            else if (_triggerPlayerHitOnDamage && _playerController != null && !_playerController.IsDead)
+            else
             {
-                _playerController.TriggerHit();
+                if (_playerController != null && !_playerController.IsDead)
+                {
+                    _playerController.NotifyDamagedEscapeGrace(_invulnerabilityDuration);
+                }
+
+                if (_triggerPlayerHitOnDamage && _playerController != null && !_playerController.IsDead)
+                {
+                    _playerController.TriggerHit();
+                }
             }
 
             return true;
@@ -284,6 +361,14 @@ namespace Game.HotUpdate
             {
                 OnHealthChanged?.Invoke(_currentHealth, _maxHealth, healthDelta);
             }
+
+            float maxShield = MaxShield;
+            if (_currentShield > maxShield)
+            {
+                float prevShield = _currentShield;
+                _currentShield = maxShield;
+                OnShieldChanged?.Invoke(_currentShield, maxShield, _currentShield - prevShield);
+            }
         }
 
         /// <summary>
@@ -295,6 +380,7 @@ namespace Game.HotUpdate
 
             float previous = _currentHealth;
             _currentHealth = _maxHealth;
+            _currentShield = 0f;
             _isAlive = true;
             _lastDamageTime = -999f;
 
@@ -304,6 +390,7 @@ namespace Game.HotUpdate
             }
 
             OnHealthChanged?.Invoke(_currentHealth, _maxHealth, _currentHealth - previous);
+            OnShieldChanged?.Invoke(0f, MaxShield, 0f);
         }
 
         /// <summary>
@@ -320,6 +407,7 @@ namespace Game.HotUpdate
             {
                 _maxHealth = Mathf.Max(1f, maxHealth.Value);
                 _currentHealth = _maxHealth;
+                _currentShield = 0f;
                 _isAlive = true;
                 _lastDamageTime = -999f;
             }
@@ -335,6 +423,7 @@ namespace Game.HotUpdate
             }
 
             OnHealthChanged?.Invoke(_currentHealth, _maxHealth, 0f);
+            OnShieldChanged?.Invoke(_currentShield, MaxShield, 0f);
         }
     }
 }

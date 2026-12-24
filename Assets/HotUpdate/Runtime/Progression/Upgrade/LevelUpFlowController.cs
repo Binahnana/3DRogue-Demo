@@ -30,12 +30,21 @@ namespace Game.HotUpdate
         [SerializeField] private CrosshairCursorController _crosshairCursor;
         [SerializeField] private LevelUpPanelController _panelController;
 
+        [Header("刷新机制参数")]
+        [SerializeField, Min(0)] private int _initialRerollCharges = 3;
+        [SerializeField, Min(0)] private int _rerollPerWaveBonus = 1;
+
         private readonly UpgradeDefinition[] _currentChoices = new UpgradeDefinition[DefaultChoiceCount];
+        private readonly UpgradeDefinition[] _previousChoices = new UpgradeDefinition[DefaultChoiceCount];
         private readonly int[] _currentStacks = new int[DefaultChoiceCount];
+        private readonly string[] _currentSynergyCues = new string[DefaultChoiceCount];
 
         private int _activeChoiceCount;
         private int _pendingIndexInBatch;
         private int _pendingTotalInBatch;
+        private int _rerollCharges;
+        private bool _rerollInitialized;
+        private int _lastRewardedWaveIndex = 1;
         private bool _isSelectionActive;
         private bool _didPauseTimeScale;
         private float _previousTimeScale = 1f;
@@ -46,8 +55,11 @@ namespace Game.HotUpdate
         /// <summary>当前是否正处于选卡暂停流程中。</summary>
         public bool IsSelectionActive => _isSelectionActive;
 
+        /// <summary>当前剩余的免费刷新次数。</summary>
+        public int RerollCharges => _rerollCharges;
+
         /// <summary>
-        /// 绑定本局相关组件并订阅升级/死亡事件。
+        /// 绑定本局相关组件并订阅升级/死亡/波次事件（同玩家重复调用幂等，不重置刷新次数）。
         /// </summary>
         public void Bind(
             PlayerExperience experience,
@@ -59,6 +71,8 @@ namespace Game.HotUpdate
             CrosshairCursorController crosshairCursor = null,
             LevelUpPanelController panelController = null)
         {
+            bool samePlayer = _isBound && _playerExperience == experience && _upgradeState == upgradeState;
+
             UnbindEvents();
 
             _playerExperience = experience;
@@ -69,6 +83,15 @@ namespace Game.HotUpdate
             _enemySpawner = enemySpawner != null ? enemySpawner : FindFirstObjectByType<EnemySpawner>();
             _crosshairCursor = crosshairCursor != null ? crosshairCursor : FindFirstObjectByType<CrosshairCursorController>();
             _panelController = panelController != null ? panelController : FindFirstObjectByType<LevelUpPanelController>();
+
+            if (!samePlayer || !_rerollInitialized)
+            {
+                _rerollCharges = Mathf.Max(0, _initialRerollCharges);
+                _rerollInitialized = true;
+                _lastRewardedWaveIndex = _waveSpawner != null && _waveSpawner.CurrentWaveIndex > 0
+                    ? _waveSpawner.CurrentWaveIndex
+                    : 1;
+            }
 
             BindEvents();
             _isBound = true;
@@ -120,6 +143,16 @@ namespace Game.HotUpdate
             {
                 _panelController.OnCardSelected -= HandleCardSelected;
                 _panelController.OnCardSelected += HandleCardSelected;
+                _panelController.OnRerollRequested -= HandleRerollRequested;
+                _panelController.OnRerollRequested += HandleRerollRequested;
+            }
+
+            if (_waveSpawner != null)
+            {
+                _waveSpawner.OnWaveChanged -= HandleWaveChanged;
+                _waveSpawner.OnWaveChanged += HandleWaveChanged;
+                _waveSpawner.OnBossDefeated -= HandleBossDefeated;
+                _waveSpawner.OnBossDefeated += HandleBossDefeated;
             }
         }
 
@@ -138,11 +171,40 @@ namespace Game.HotUpdate
             if (_panelController != null)
             {
                 _panelController.OnCardSelected -= HandleCardSelected;
+                _panelController.OnRerollRequested -= HandleRerollRequested;
+            }
+
+            if (_waveSpawner != null)
+            {
+                _waveSpawner.OnWaveChanged -= HandleWaveChanged;
+                _waveSpawner.OnBossDefeated -= HandleBossDefeated;
+            }
+        }
+
+        private void HandleWaveChanged(int waveIndex, WaveConfig wave)
+        {
+            if (waveIndex > _lastRewardedWaveIndex)
+            {
+                _lastRewardedWaveIndex = waveIndex;
+                _rerollCharges += Mathf.Max(0, _rerollPerWaveBonus);
+            }
+        }
+
+        private void HandleBossDefeated(EnemySpawnTracker bossTracker, WaveConfig wave)
+        {
+            if (_isSelectionActive)
+            {
+                CloseAndResume();
             }
         }
 
         private void HandleLevelUp(int newLevel, int pendingLevelUpCount)
         {
+            if (_waveSpawner != null && _waveSpawner.IsBossDefeated)
+            {
+                return;
+            }
+
             if (_playerHealth != null && !_playerHealth.IsAlive)
             {
                 return;
@@ -168,6 +230,11 @@ namespace Game.HotUpdate
 
         private void TryBeginNextSelection()
         {
+            if (_waveSpawner != null && _waveSpawner.IsBossDefeated)
+            {
+                return;
+            }
+
             if (_playerExperience == null || _upgradeState == null)
             {
                 return;
@@ -190,6 +257,8 @@ namespace Game.HotUpdate
                 {
                     _panelController.OnCardSelected -= HandleCardSelected;
                     _panelController.OnCardSelected += HandleCardSelected;
+                    _panelController.OnRerollRequested -= HandleRerollRequested;
+                    _panelController.OnRerollRequested += HandleRerollRequested;
                 }
             }
 
@@ -216,9 +285,54 @@ namespace Game.HotUpdate
                 _playerExperience.CurrentLevel,
                 _pendingIndexInBatch,
                 _pendingTotalInBatch,
-                _currentStacks);
+                _currentStacks,
+                _rerollCharges,
+                _currentSynergyCues);
 
             OnUpgradePanelOpened?.Invoke();
+        }
+
+        /// <summary>尝试消耗 1 次刷新次数重抽当前候选升级卡（自动去重上一轮卡片）。</summary>
+        public bool TryRerollCurrentChoices()
+        {
+            if (!_isSelectionActive || _rerollCharges <= 0 || _panelController == null)
+            {
+                return false;
+            }
+
+            int prevCount = _activeChoiceCount;
+            for (int i = 0; i < _previousChoices.Length; i++)
+            {
+                _previousChoices[i] = i < prevCount ? _currentChoices[i] : null;
+            }
+
+            _rerollCharges--;
+            RollCurrentBatch(_previousChoices, prevCount);
+            if (_activeChoiceCount <= 0)
+            {
+                RollCurrentBatch(null, 0);
+            }
+
+            if (_activeChoiceCount > 0)
+            {
+                int currentLevel = _playerExperience != null ? _playerExperience.CurrentLevel : 1;
+                _panelController.RefreshChoices(
+                    _currentChoices,
+                    _activeChoiceCount,
+                    currentLevel,
+                    _pendingIndexInBatch,
+                    _pendingTotalInBatch,
+                    _currentStacks,
+                    _rerollCharges,
+                    _currentSynergyCues);
+            }
+
+            return true;
+        }
+
+        private void HandleRerollRequested()
+        {
+            TryRerollCurrentChoices();
         }
 
         private void HandleCardSelected(int cardIndex)
@@ -240,7 +354,8 @@ namespace Game.HotUpdate
                 _playerExperience.ConsumePendingLevelUp();
             }
 
-            if (_playerExperience != null &&
+            if ((_waveSpawner == null || !_waveSpawner.IsBossDefeated) &&
+                _playerExperience != null &&
                 _playerExperience.PendingLevelUpCount > 0 &&
                 (_playerHealth == null || _playerHealth.IsAlive))
             {
@@ -255,7 +370,9 @@ namespace Game.HotUpdate
                         _playerExperience.CurrentLevel,
                         _pendingIndexInBatch,
                         _pendingTotalInBatch,
-                        _currentStacks);
+                        _currentStacks,
+                        _rerollCharges,
+                        _currentSynergyCues);
                     return;
                 }
             }
@@ -263,22 +380,38 @@ namespace Game.HotUpdate
             CloseAndResume();
         }
 
-        private void RollCurrentBatch()
+        private void RollCurrentBatch(UpgradeDefinition[] excludedPrevious = null, int excludedCount = 0)
         {
             int currentLevel = _playerExperience != null ? _playerExperience.CurrentLevel : 1;
+            int currentWaveIndex = _waveSpawner != null ? _waveSpawner.CurrentWaveIndex : 0;
+            float elapsedSeconds = _waveSpawner != null
+                ? _waveSpawner.ElapsedTime
+                : (_enemySpawner != null ? _enemySpawner.ElapsedSurvivalTime : -1f);
             _activeChoiceCount = UpgradeRoller.RollChoices(
                 DefaultUpgradeTable.All,
                 _upgradeState,
                 _playerHealth,
                 currentLevel,
                 _currentChoices,
-                DefaultChoiceCount);
+                DefaultChoiceCount,
+                excludedPrevious,
+                excludedCount,
+                currentWaveIndex,
+                elapsedSeconds);
 
-            for (int i = 0; i < _activeChoiceCount; i++)
+            for (int i = 0; i < _currentStacks.Length; i++)
             {
-                _currentStacks[i] = _upgradeState != null && _currentChoices[i] != null
-                    ? _upgradeState.GetStackCount(_currentChoices[i].Id)
-                    : 0;
+                if (i < _activeChoiceCount && _currentChoices[i] != null)
+                {
+                    int id = _currentChoices[i].Id;
+                    _currentStacks[i] = _upgradeState != null ? _upgradeState.GetStackCount(id) : 0;
+                    _currentSynergyCues[i] = DefaultUpgradeTable.BuildEvolutionCueText(id, _upgradeState, elapsedSeconds);
+                }
+                else
+                {
+                    _currentStacks[i] = 0;
+                    _currentSynergyCues[i] = string.Empty;
+                }
             }
         }
 

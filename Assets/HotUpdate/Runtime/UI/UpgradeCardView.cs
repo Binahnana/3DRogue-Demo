@@ -27,15 +27,20 @@ namespace Game.HotUpdate
         private static readonly Color RareGlow = new Color(0.220f, 0.820f, 1.000f, 0.18f);
         private static readonly Color RareKeyBg = new Color(0.080f, 0.450f, 0.650f, 1f);
 
-        private static readonly Color EpicAccent = new Color(0.984f, 0.784f, 0.259f, 1f);      // #FBC842
-        private static readonly Color EpicBg = new Color(0.230f, 0.210f, 0.130f, 0.94f);
-        private static readonly Color EpicGlow = new Color(1.000f, 0.850f, 0.420f, 0.20f);
-        private static readonly Color EpicKeyBg = new Color(0.580f, 0.400f, 0.080f, 1f);
+        private static readonly Color EpicAccent = new Color(0.753f, 0.518f, 0.988f, 1f);      // #C084FC
+        private static readonly Color EpicBg = new Color(0.210f, 0.120f, 0.310f, 0.94f);
+        private static readonly Color EpicGlow = new Color(0.753f, 0.518f, 0.988f, 0.20f);
+        private static readonly Color EpicKeyBg = new Color(0.420f, 0.180f, 0.620f, 1f);
 
-        private static readonly Color LegendaryAccent = new Color(0.965f, 0.365f, 0.435f, 1f); // #F65D6F
-        private static readonly Color LegendaryBg = new Color(0.280f, 0.110f, 0.160f, 0.95f);
-        private static readonly Color LegendaryGlow = new Color(1.000f, 0.820f, 0.400f, 0.24f);
-        private static readonly Color LegendaryKeyBg = new Color(0.624f, 0.071f, 0.224f, 1f);
+        private static readonly Color LegendaryAccent = new Color(0.984f, 0.784f, 0.259f, 1f); // #FBC842
+        private static readonly Color LegendaryBg = new Color(0.240f, 0.200f, 0.110f, 0.95f);
+        private static readonly Color LegendaryGlow = new Color(1.000f, 0.850f, 0.420f, 0.24f);
+        private static readonly Color LegendaryKeyBg = new Color(0.580f, 0.400f, 0.080f, 1f);
+
+        private static readonly Color MythicAccent = new Color(0.965f, 0.365f, 0.435f, 1f);    // #F65D6F
+        private static readonly Color MythicBg = new Color(0.280f, 0.110f, 0.160f, 0.95f);
+        private static readonly Color MythicGlow = new Color(1.000f, 0.420f, 0.480f, 0.26f);
+        private static readonly Color MythicKeyBg = new Color(0.624f, 0.071f, 0.224f, 1f);
 
         [Header("交互与容器组件")]
         [SerializeField] private Button _button;
@@ -153,9 +158,9 @@ namespace Game.HotUpdate
         }
 
         /// <summary>
-        /// 绑定槽位索引与词条内容，并按稀有度刷新配色。
+        /// 绑定槽位索引与词条内容，并按稀有度刷新配色（可选拼接觉醒线索）。
         /// </summary>
-        public void Bind(int slotIndex, UpgradeDefinition definition, int currentStack, Sprite icon = null)
+        public void Bind(int slotIndex, UpgradeDefinition definition, int currentStack, Sprite icon = null, string synergyCue = null)
         {
             _slotIndex = slotIndex;
             _isHovered = false;
@@ -209,7 +214,14 @@ namespace Game.HotUpdate
 
             if (_descriptionText != null)
             {
-                _descriptionText.text = definition.Description;
+                if (!string.IsNullOrEmpty(synergyCue))
+                {
+                    _descriptionText.text = $"{definition.Description}\n\n<size=19>{synergyCue}</size>";
+                }
+                else
+                {
+                    _descriptionText.text = definition.Description;
+                }
             }
 
             if (_iconImage != null)
@@ -340,6 +352,12 @@ namespace Game.HotUpdate
                     bg = LegendaryBg;
                     glow = LegendaryGlow;
                     keyBg = LegendaryKeyBg;
+                    break;
+                case UpgradeRarity.Mythic:
+                    accent = MythicAccent;
+                    bg = MythicBg;
+                    glow = MythicGlow;
+                    keyBg = MythicKeyBg;
                     break;
                 default:
                     accent = CommonAccent;

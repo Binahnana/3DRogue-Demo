@@ -13,6 +13,8 @@ namespace Game.HotUpdate
         private const string AttackActionName = "Attack";
         private const string ReloadActionName = "Reload";
         private const string AimPositionActionName = "AimPosition";
+        private const string JumpActionName = "Jump";
+        private const string SprintActionName = "Sprint";
 
         [SerializeField] private bool _inputEnabled = true;
 
@@ -22,6 +24,8 @@ namespace Game.HotUpdate
         private InputAction _attackAction;
         private InputAction _reloadAction;
         private InputAction _aimPositionAction;
+        private InputAction _jumpAction;
+        private InputAction _sprintAction;
 
         /// <summary>
         /// 是否允许响应玩家输入。
@@ -68,6 +72,11 @@ namespace Game.HotUpdate
         /// 当前帧是否刚刚按下换弹键。
         /// </summary>
         public bool ReloadPressedThisFrame { get; private set; }
+
+        /// <summary>
+        /// 当前帧是否刚刚按下冲刺闪避键（Space / Left Shift）。
+        /// </summary>
+        public bool DashPressedThisFrame { get; private set; }
 
         private void OnEnable()
         {
@@ -144,6 +153,25 @@ namespace Game.HotUpdate
             {
                 ReloadPressedThisFrame = false;
             }
+
+            bool dashPressed = false;
+            if (_jumpAction != null && _jumpAction.WasPressedThisFrame())
+            {
+                dashPressed = true;
+            }
+
+            if (_sprintAction != null && _sprintAction.WasPressedThisFrame())
+            {
+                dashPressed = true;
+            }
+
+            Keyboard keyboard = Keyboard.current;
+            if (keyboard != null && (keyboard.spaceKey.wasPressedThisFrame || keyboard.leftShiftKey.wasPressedThisFrame))
+            {
+                dashPressed = true;
+            }
+
+            DashPressedThisFrame = dashPressed;
         }
 
         private void ResolveActions()
@@ -156,6 +184,8 @@ namespace Game.HotUpdate
                 _attackAction = null;
                 _reloadAction = null;
                 _aimPositionAction = null;
+                _jumpAction = null;
+                _sprintAction = null;
                 return;
             }
 
@@ -166,6 +196,8 @@ namespace Game.HotUpdate
                 _attackAction = null;
                 _reloadAction = null;
                 _aimPositionAction = null;
+                _jumpAction = null;
+                _sprintAction = null;
                 return;
             }
 
@@ -173,6 +205,8 @@ namespace Game.HotUpdate
             _attackAction = _playerMap.FindAction(AttackActionName, false);
             _reloadAction = _playerMap.FindAction(ReloadActionName, false);
             _aimPositionAction = _playerMap.FindAction(AimPositionActionName, false);
+            _jumpAction = _playerMap.FindAction(JumpActionName, false);
+            _sprintAction = _playerMap.FindAction(SprintActionName, false);
         }
 
         private void ClearInputState()
@@ -181,6 +215,7 @@ namespace Game.HotUpdate
             IsFireHeld = false;
             FirePressedThisFrame = false;
             ReloadPressedThisFrame = false;
+            DashPressedThisFrame = false;
         }
     }
 }

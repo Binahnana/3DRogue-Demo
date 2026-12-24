@@ -51,6 +51,7 @@ namespace Game.HotUpdate
         [SerializeField, Min(0f)] private float _difficultyGrowthPerMinute = 0.15f;
         [SerializeField] private bool _pauseWhenPlayerDead = true;
         [SerializeField] private bool _grantExpOnEnemyKilled = true;
+        [SerializeField] private bool _autoBootstrapGameUi = true;
         [SerializeField, Min(0.1f)] private float _retryDelayOnNoValidPoint = 0.5f;
 
         [Header("生成位置与防卡墙校验")]
@@ -82,6 +83,7 @@ namespace Game.HotUpdate
 
         private Transform _activeContainer;
         private Transform _poolContainer;
+        private Transform _boundAuxiliaryPlayer;
         private Coroutine _prepareCoroutine;
         private bool _hasNavMeshCache;
         private float _spawnTimer;
@@ -220,6 +222,7 @@ namespace Game.HotUpdate
             DestroyAllManagedInstances();
             ReleaseLoadedAssetHandles();
             _resolvedPrefabs.Clear();
+            _boundAuxiliaryPlayer = null;
             IsRunning = false;
             IsPaused = false;
             IsReady = false;
@@ -257,6 +260,7 @@ namespace Game.HotUpdate
             DestroyAllManagedInstances();
             ReleaseLoadedAssetHandles();
             _resolvedPrefabs.Clear();
+            _boundAuxiliaryPlayer = null;
             IsRunning = false;
             IsPaused = false;
             IsReady = false;
@@ -321,6 +325,14 @@ namespace Game.HotUpdate
             {
                 DespawnAllActiveEnemies();
             }
+        }
+
+        /// <summary>
+        /// 设置是否在直开场景时自动兜底创建/绑定局内 UI 与升级流程（默认 true，供隔离单元测试关闭）。
+        /// </summary>
+        public void SetAutoBootstrapGameUi(bool enabled)
+        {
+            _autoBootstrapGameUi = enabled;
         }
 
         /// <summary>
@@ -514,6 +526,85 @@ namespace Game.HotUpdate
         }
 
         /// <summary>
+        /// 围绕目标在指定定向扇区内采样安全生成点；若贴边或被障碍挡死导致全阶梯无解，则自动回退到全向环形采样。
+        /// </summary>
+        public bool TryFindDirectionalRingSpawnPosition(
+            float preferredRadius,
+            Vector3 preferredDirectionXZ,
+            float halfArcDegrees,
+            out Vector3 spawnPos,
+            float radiusJitter = 1.5f)
+        {
+            Vector3 dir = new Vector3(preferredDirectionXZ.x, 0f, preferredDirectionXZ.z);
+            if (dir.sqrMagnitude < 0.0001f)
+            {
+                return TryFindRingSpawnPosition(preferredRadius, out spawnPos, radiusJitter);
+            }
+
+            Vector3 refPos = GetReferencePosition();
+            float minDist = Mathf.Max(0f, _minDistanceFromPlayer);
+            float baseTargetRadius = Mathf.Max(0.5f, preferredRadius);
+            float jitter = Mathf.Max(0f, radiusJitter);
+
+            float minX = Mathf.Min(_arenaBoundsMin.x, _arenaBoundsMax.x);
+            float maxX = Mathf.Max(_arenaBoundsMin.x, _arenaBoundsMax.x);
+            float minZ = Mathf.Min(_arenaBoundsMin.y, _arenaBoundsMax.y);
+            float maxZ = Mathf.Max(_arenaBoundsMin.y, _arenaBoundsMax.y);
+
+            float baseAngle = Mathf.Atan2(dir.z, dir.x);
+            float halfArcRad = Mathf.Clamp(halfArcDegrees, 5f, 180f) * Mathf.Deg2Rad;
+            float fullArcRad = halfArcRad * 2f;
+
+            int attempts = Mathf.Max(10, _maxPositionSampleAttempts);
+            float arcStep = attempts > 1 ? fullArcRad / attempts : 0f;
+
+            for (int tier = 0; tier < RingRadiusFactors.Length; tier++)
+            {
+                float tierRadius = baseTargetRadius * RingRadiusFactors[tier];
+                float tierMinDist = minDist * RingMinDistFactors[tier];
+                float tierMinDistSq = tierMinDist * tierMinDist;
+                float angleOffset = Random.Range(0f, fullArcRad);
+
+                for (int i = 0; i < attempts; i++)
+                {
+                    float localArc = Mathf.Repeat(angleOffset + i * arcStep, fullArcRad) - halfArcRad;
+                    float angle = baseAngle + localArc;
+                    float sampledRadius = tierRadius + Random.Range(-jitter, jitter);
+                    sampledRadius = Mathf.Max(tierMinDist, sampledRadius);
+
+                    Vector3 candidate = new Vector3(
+                        refPos.x + Mathf.Cos(angle) * sampledRadius,
+                        _spawnGroundY,
+                        refPos.z + Mathf.Sin(angle) * sampledRadius);
+
+                    if (_clampToArenaBounds)
+                    {
+                        candidate.x = Mathf.Clamp(candidate.x, minX, maxX);
+                        candidate.z = Mathf.Clamp(candidate.z, minZ, maxZ);
+                    }
+
+                    if (HorizontalDistanceSq(candidate, refPos) < tierMinDistSq)
+                    {
+                        continue;
+                    }
+
+                    if (TryFinalizeSpawnPoint(candidate, out spawnPos))
+                    {
+                        if (_clampToArenaBounds &&
+                            (spawnPos.x < minX || spawnPos.x > maxX || spawnPos.z < minZ || spawnPos.z > maxZ))
+                        {
+                            continue;
+                        }
+
+                        return true;
+                    }
+                }
+            }
+
+            return TryFindRingSpawnPosition(preferredRadius, out spawnPos, radiusJitter);
+        }
+
+        /// <summary>
         /// 按敌人 ID 在安全环形半径内精确生成一只敌人并注入波次倍率与标签。
         /// </summary>
         public EnemySpawnTracker SpawnById(
@@ -525,7 +616,9 @@ namespace Game.HotUpdate
             bool isElite = false,
             bool isBoss = false,
             float scaleMultiplier = 1f,
-            float elapsedSurvivalTimeOverride = -1f)
+            float elapsedSurvivalTimeOverride = -1f,
+            Vector3? preferredSpawnDirection = null,
+            float preferredDirectionHalfArcDegrees = 55f)
         {
             EnsureContainers();
             ResolveTargetReferencesIfNeeded();
@@ -552,7 +645,31 @@ namespace Game.HotUpdate
                 return null;
             }
 
-            if (!TryFindRingSpawnPosition(preferredRadius, out Vector3 spawnPos))
+            Vector3 spawnPos;
+            bool foundPoint;
+            if (preferredSpawnDirection.HasValue)
+            {
+                Vector3 dir = preferredSpawnDirection.Value;
+                dir.y = 0f;
+                if (dir.sqrMagnitude > 0.01f)
+                {
+                    foundPoint = TryFindDirectionalRingSpawnPosition(
+                        preferredRadius,
+                        dir,
+                        preferredDirectionHalfArcDegrees,
+                        out spawnPos);
+                }
+                else
+                {
+                    foundPoint = TryFindRingSpawnPosition(preferredRadius, out spawnPos);
+                }
+            }
+            else
+            {
+                foundPoint = TryFindRingSpawnPosition(preferredRadius, out spawnPos);
+            }
+
+            if (!foundPoint)
             {
                 return null;
             }
@@ -640,6 +757,29 @@ namespace Game.HotUpdate
         public void DespawnEnemy(EnemySpawnTracker tracker)
         {
             DespawnEnemyInternal(tracker, fireDespawnEvent: true);
+        }
+
+        /// <summary>
+        /// 回收当前场上除指定追踪器外的全部活跃敌人至对象池（例如关底 Boss 击杀时清场小怪，保留 Boss 尸体完成死亡动画）。
+        /// </summary>
+        public void DespawnAllActiveEnemiesExcept(EnemySpawnTracker excludedTracker)
+        {
+            for (int i = _activeEnemies.Count - 1; i >= 0; i--)
+            {
+                EnemySpawnTracker tracker = _activeEnemies[i];
+                if (tracker == null)
+                {
+                    _activeEnemies.RemoveAt(i);
+                    continue;
+                }
+
+                if (tracker == excludedTracker)
+                {
+                    continue;
+                }
+
+                DespawnEnemyInternal(tracker, fireDespawnEvent: true);
+            }
         }
 
         /// <summary>
@@ -1218,8 +1358,10 @@ namespace Game.HotUpdate
                 }
             }
 
-            if (_playerExperience != null && _playerTransform != null)
+            if (_autoBootstrapGameUi && _playerExperience != null && _playerTransform != null && _boundAuxiliaryPlayer != _playerTransform)
             {
+                _boundAuxiliaryPlayer = _playerTransform;
+
                 PlayerUpgradeState upgradeState = _playerTransform.GetComponent<PlayerUpgradeState>();
                 if (upgradeState == null)
                 {
@@ -1227,7 +1369,12 @@ namespace Game.HotUpdate
                 }
 
                 PlayerHealth playerHealth = _playerTransform.GetComponent<PlayerHealth>();
-                upgradeState.EnsureInitialized(_playerController, playerHealth, _playerExperience, _playerTransform.GetComponent<PistolWeapon>());
+                PistolWeapon pistolWeapon = _playerTransform.GetComponent<PistolWeapon>();
+                PlayerInputHandler inputHandler = _playerTransform.GetComponent<PlayerInputHandler>();
+                WaveSpawner waveSpawner = FindFirstObjectByType<WaveSpawner>();
+                CrosshairCursorController crosshair = FindFirstObjectByType<CrosshairCursorController>();
+
+                upgradeState.EnsureInitialized(_playerController, playerHealth, _playerExperience, pistolWeapon);
                 upgradeState.BindEnemySpawner(this);
 
                 LevelUpFlowController flow = FindFirstObjectByType<LevelUpFlowController>();
@@ -1240,10 +1387,10 @@ namespace Game.HotUpdate
                     _playerExperience,
                     playerHealth,
                     upgradeState,
-                    _playerTransform.GetComponent<PlayerInputHandler>(),
-                    FindFirstObjectByType<WaveSpawner>(),
+                    inputHandler,
+                    waveSpawner,
                     this,
-                    FindFirstObjectByType<CrosshairCursorController>(),
+                    crosshair,
                     FindFirstObjectByType<LevelUpPanelController>());
 
                 HealthPickupSpawner pickupSpawner = FindFirstObjectByType<HealthPickupSpawner>();
@@ -1259,10 +1406,10 @@ namespace Game.HotUpdate
                     utilityMenu.Bind(
                         upgradeState,
                         flow,
-                        _playerTransform.GetComponent<PlayerInputHandler>(),
-                        FindFirstObjectByType<WaveSpawner>(),
+                        inputHandler,
+                        waveSpawner,
                         this,
-                        FindFirstObjectByType<CrosshairCursorController>());
+                        crosshair);
                 }
 
                 DeathMenuController deathMenu = DeathMenuFactory.CreateOrFind();
@@ -1271,10 +1418,17 @@ namespace Game.HotUpdate
                     deathMenu.Bind(
                         playerHealth,
                         _playerExperience,
-                        _playerTransform.GetComponent<PlayerInputHandler>(),
-                        FindFirstObjectByType<WaveSpawner>(),
+                        inputHandler,
+                        waveSpawner,
                         this,
-                        FindFirstObjectByType<CrosshairCursorController>());
+                        crosshair,
+                        upgradeState);
+                }
+
+                WaveHudController waveHud = WaveHudFactory.CreateOrFind();
+                if (waveHud != null)
+                {
+                    waveHud.Bind(waveSpawner, this, _playerTransform, _playerController, pistolWeapon);
                 }
             }
         }

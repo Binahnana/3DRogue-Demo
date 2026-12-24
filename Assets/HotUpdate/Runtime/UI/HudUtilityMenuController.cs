@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -7,7 +9,7 @@ using UnityEngine.UI;
 namespace Game.HotUpdate
 {
     /// <summary>
-    /// 右上角常驻「合成说明 / 游戏设置」按钮与 ESC 菜单控制器：
+    /// 右上角常驻「构筑/合成 / 游戏设置」按钮与 TAB/ESC 菜单控制器：
     /// 打开时安全暂停游戏、波次、输入并恢复系统鼠标；关闭时还原状态。
     /// </summary>
     [DisallowMultipleComponent]
@@ -15,17 +17,36 @@ namespace Game.HotUpdate
     {
         public const int TabSynergy = 0;
         public const int TabSettings = 1;
+        public const int TabBuild = 2;
+
+        internal const float SynergyCardHeight = 104f;
+        internal const float SynergyCardSpacing = 12f;
+        private const float BuildRowHeight = 86f;
+        private const float BuildRowSpacing = 10f;
         private const string MasterVolumePrefsKey = "GameSettings.MasterVolume";
 
         /// <summary>单条觉醒合成说明卡片的 UI 引用。</summary>
         public sealed class SynergyRowView
         {
             public int EvolutionId;
+            public int OriginalOrder;
+            public RectTransform CardRect;
             public TMP_Text TitleText;
             public TMP_Text RequirementText;
             public TMP_Text StatusText;
             public TMP_Text DescriptionText;
             public Image BorderImage;
+        }
+
+        private sealed class BuildOwnedRowView
+        {
+            public GameObject Root;
+            public RectTransform Rect;
+            public Image AccentBar;
+            public Image Background;
+            public TMP_Text TitleText;
+            public TMP_Text StackBadgeText;
+            public TMP_Text DescriptionText;
         }
 
         [Header("关联系统引用")]
@@ -38,16 +59,33 @@ namespace Game.HotUpdate
 
         private Canvas _menuCanvas;
         private CanvasGroup _menuCanvasGroup;
+        private GameObject _buildTabRoot;
         private GameObject _synergyTabRoot;
         private GameObject _settingsTabRoot;
+        private Image _buildTabBtnBg;
         private Image _synergyTabBtnBg;
         private Image _settingsTabBtnBg;
+        private TMP_Text _buildStatsText;
+        private TMP_Text _buildSummaryText;
+        private TMP_Text _buildEmptyHintText;
+        private RectTransform _buildListContent;
+        private ScrollRect _buildScrollRect;
+        private TMP_Text _synergyTipText;
+        private ScrollRect _synergyScrollRect;
+        private TMP_FontAsset _fontAsset;
         private Slider _volumeSlider;
         private TMP_Text _volumeValueText;
         private SynergyRowView[] _synergyRows;
 
+        private readonly List<BuildOwnedRowView> _buildRowPool = new List<BuildOwnedRowView>(16);
+        private readonly List<UpgradeDefinition> _ownedScratch = new List<UpgradeDefinition>(32);
+        private readonly List<int> _ownedStacksScratch = new List<int>(32);
+        private readonly List<int> _synergyPriorityScratch = new List<int>(16);
+        private readonly List<int> _synergyOrderScratch = new List<int>(16);
+        private readonly StringBuilder _statsBuilder = new StringBuilder(384);
+
         private bool _isOpen;
-        private int _activeTab = TabSynergy;
+        private int _activeTab = TabBuild;
         private bool _didPauseTimeScale;
         private float _previousTimeScale = 1f;
         private bool _previousInputEnabled = true;
@@ -56,8 +94,14 @@ namespace Game.HotUpdate
         private static readonly Color ActiveTabBg = Color.white;
         private static readonly Color InactiveTabBg = new Color(0.62f, 0.72f, 0.76f, 0.78f);
         private static readonly Color EvolvedBorder = new Color(0.965f, 0.365f, 0.435f, 1f);   // #F65D6F
-        private static readonly Color ReadyBorder = new Color(0.984f, 0.784f, 0.259f, 1f);     // #FBC842
+        private static readonly Color ReadyBorder = new Color(0.753f, 0.518f, 0.988f, 1f);     // #C084FC
+        private static readonly Color ProgressBorder = new Color(0.220f, 0.820f, 1.000f, 0.88f);
         private static readonly Color LockedBorder = new Color(0.55f, 0.72f, 0.78f, 0.65f);
+        private static readonly Color CommonAccent = new Color(0.494f, 0.788f, 0.839f, 1f);
+        private static readonly Color RareAccent = new Color(0.220f, 0.820f, 1.000f, 1f);
+        private static readonly Color EpicAccent = new Color(0.753f, 0.518f, 0.988f, 1f);      // #C084FC
+        private static readonly Color LegendaryAccent = new Color(0.984f, 0.784f, 0.259f, 1f); // #FBC842
+        private static readonly Color MythicAccent = new Color(0.965f, 0.365f, 0.435f, 1f);    // #F65D6F
 
         private DeathMenuController _deathMenu;
 
@@ -91,13 +135,13 @@ namespace Game.HotUpdate
             {
                 if (_isOpen)
                 {
-                    if (_activeTab == TabSynergy)
+                    if (_activeTab == TabBuild)
                     {
                         CloseMenu();
                     }
                     else
                     {
-                        SwitchTab(TabSynergy);
+                        SwitchTab(TabBuild);
                     }
                     return;
                 }
@@ -107,7 +151,7 @@ namespace Game.HotUpdate
                     return;
                 }
 
-                OpenMenu(TabSynergy);
+                OpenMenu(TabBuild);
                 return;
             }
 
@@ -165,9 +209,16 @@ namespace Game.HotUpdate
             _enemySpawner = enemySpawner;
             _crosshairCursor = crosshairCursor;
 
-            if (_isOpen && _activeTab == TabSynergy)
+            if (_isOpen)
             {
-                RefreshSynergyRows();
+                if (_activeTab == TabSynergy)
+                {
+                    RefreshSynergyRows();
+                }
+                else if (_activeTab == TabBuild)
+                {
+                    RefreshBuildTab();
+                }
             }
         }
 
@@ -183,7 +234,17 @@ namespace Game.HotUpdate
             Image settingsTabBtnBg,
             Slider volumeSlider,
             TMP_Text volumeValueText,
-            SynergyRowView[] synergyRows)
+            SynergyRowView[] synergyRows,
+            GameObject buildTabRoot = null,
+            Image buildTabBtnBg = null,
+            TMP_Text buildStatsText = null,
+            TMP_Text buildSummaryText = null,
+            TMP_Text buildEmptyHintText = null,
+            RectTransform buildListContent = null,
+            ScrollRect buildScrollRect = null,
+            TMP_Text synergyTipText = null,
+            ScrollRect synergyScrollRect = null,
+            TMP_FontAsset fontAsset = null)
         {
             _menuCanvas = menuCanvas;
             _menuCanvasGroup = menuCanvasGroup;
@@ -194,6 +255,16 @@ namespace Game.HotUpdate
             _volumeSlider = volumeSlider;
             _volumeValueText = volumeValueText;
             _synergyRows = synergyRows;
+            _buildTabRoot = buildTabRoot;
+            _buildTabBtnBg = buildTabBtnBg;
+            _buildStatsText = buildStatsText;
+            _buildSummaryText = buildSummaryText;
+            _buildEmptyHintText = buildEmptyHintText;
+            _buildListContent = buildListContent;
+            _buildScrollRect = buildScrollRect;
+            _synergyTipText = synergyTipText;
+            _synergyScrollRect = synergyScrollRect;
+            _fontAsset = fontAsset != null ? fontAsset : (TMP_Settings.instance != null ? TMP_Settings.defaultFontAsset : null);
 
             if (_volumeSlider != null)
             {
@@ -205,9 +276,14 @@ namespace Game.HotUpdate
             SetMenuVisible(false);
         }
 
-        /// <summary>打开指定标签页的菜单（如果升级面板正在显示则忽略）。</summary>
+        /// <summary>打开指定标签页的菜单（如果升级面板或结算面板正在显示则忽略）。</summary>
         public void OpenMenu(int tabIndex)
         {
+            if (IsDeathMenuActive())
+            {
+                return;
+            }
+
             if (_levelUpFlow != null && _levelUpFlow.IsSelectionActive)
             {
                 return;
@@ -238,10 +314,26 @@ namespace Game.HotUpdate
             ExitPausedState();
         }
 
-        /// <summary>切换当前标签页（0=合成说明，1=游戏设置）。</summary>
+        /// <summary>切换当前标签页（0=合成说明，1=游戏设置，2=当前构筑）。</summary>
         public void SwitchTab(int tabIndex)
         {
-            _activeTab = tabIndex == TabSynergy ? TabSynergy : TabSettings;
+            if (tabIndex == TabBuild && _buildTabRoot != null)
+            {
+                _activeTab = TabBuild;
+            }
+            else if (tabIndex == TabSynergy)
+            {
+                _activeTab = TabSynergy;
+            }
+            else
+            {
+                _activeTab = TabSettings;
+            }
+
+            if (_buildTabRoot != null)
+            {
+                _buildTabRoot.SetActive(_activeTab == TabBuild);
+            }
 
             if (_synergyTabRoot != null)
             {
@@ -251,6 +343,11 @@ namespace Game.HotUpdate
             if (_settingsTabRoot != null)
             {
                 _settingsTabRoot.SetActive(_activeTab == TabSettings);
+            }
+
+            if (_buildTabBtnBg != null)
+            {
+                _buildTabBtnBg.color = _activeTab == TabBuild ? ActiveTabBg : InactiveTabBg;
             }
 
             if (_synergyTabBtnBg != null)
@@ -263,7 +360,11 @@ namespace Game.HotUpdate
                 _settingsTabBtnBg.color = _activeTab == TabSettings ? ActiveTabBg : InactiveTabBg;
             }
 
-            if (_activeTab == TabSynergy)
+            if (_activeTab == TabBuild)
+            {
+                RefreshBuildTab();
+            }
+            else if (_activeTab == TabSynergy)
             {
                 RefreshSynergyRows();
             }
@@ -290,6 +391,24 @@ namespace Game.HotUpdate
             }
         }
 
+        /// <summary>返回主菜单场景。</summary>
+        public void ReturnToMainMenu()
+        {
+            CloseMenu();
+            Time.timeScale = 1f;
+            Cursor.visible = true;
+            Cursor.lockState = CursorLockMode.None;
+
+            if (HotUpdateBootstrap.Instance != null)
+            {
+                HotUpdateBootstrap.Instance.ReturnToStartMenu();
+            }
+            else
+            {
+                SceneManager.LoadScene(HotUpdateEntry.StartMenuSceneLocation, LoadSceneMode.Single);
+            }
+        }
+
         /// <summary>退出游戏。</summary>
         public void QuitGame()
         {
@@ -301,6 +420,349 @@ namespace Game.HotUpdate
 #endif
         }
 
+        private void RefreshBuildTab()
+        {
+            PlayerHealth health = _upgradeState != null ? _upgradeState.BoundPlayerHealth : null;
+            PlayerExperience exp = _upgradeState != null ? _upgradeState.BoundPlayerExperience : null;
+            PistolWeapon weapon = _upgradeState != null ? _upgradeState.BoundPistolWeapon : null;
+            PlayerController player = _upgradeState != null ? _upgradeState.BoundPlayerController : null;
+
+            if (_upgradeState != null)
+            {
+                if (health == null) health = _upgradeState.GetComponent<PlayerHealth>();
+                if (exp == null) exp = _upgradeState.GetComponent<PlayerExperience>();
+                if (weapon == null) weapon = _upgradeState.GetComponent<PistolWeapon>();
+                if (player == null) player = _upgradeState.GetComponent<PlayerController>();
+            }
+
+            if (_buildStatsText != null)
+            {
+                _statsBuilder.Clear();
+
+                if (health != null)
+                {
+                    int curHp = health.CurrentHealth <= 0f ? 0 : Mathf.CeilToInt(health.CurrentHealth);
+                    int maxHp = Mathf.Max(1, Mathf.RoundToInt(health.MaxHealth));
+                    int shield = health.CurrentShield > 0.0001f ? Mathf.CeilToInt(health.CurrentShield) : 0;
+                    _statsBuilder.Append("<color=#7EC9D6>生命值</color>  ").Append(curHp).Append(" / ").Append(maxHp);
+                    if (shield > 0)
+                    {
+                        _statsBuilder.Append("  <color=#38BDF8>(+").Append(shield).Append(")</color>");
+                    }
+                    _statsBuilder.Append('\n');
+                }
+                else
+                {
+                    _statsBuilder.Append("<color=#7EC9D6>生命值</color>  --\n");
+                }
+
+                int level = exp != null ? exp.CurrentLevel : 1;
+                float expMul = exp != null ? exp.ExpGainMultiplier : 1f;
+                _statsBuilder.Append("<color=#7EC9D6>等级经验</color>  Lv.").Append(level)
+                    .Append("  (经验 ×").Append(expMul.ToString("F2")).Append(")\n");
+
+                if (weapon != null)
+                {
+                    _statsBuilder.Append("<color=#7EC9D6>单发伤害</color>  ").Append(Mathf.RoundToInt(weapon.Damage));
+                    if (weapon.EliteDamageMultiplier > 1.001f)
+                    {
+                        _statsBuilder.Append("  <color=#FBC842>对精英 ×").Append(weapon.EliteDamageMultiplier.ToString("F2")).Append("</color>");
+                    }
+                    _statsBuilder.Append('\n');
+
+                    float fireRate = weapon.FireInterval > 0.0001f ? (1f / weapon.FireInterval) : 0f;
+                    _statsBuilder.Append("<color=#7EC9D6>射速弹匣</color>  ").Append(fireRate.ToString("F1"))
+                        .Append(" 发/秒  ·  弹匣 ").Append(weapon.MagazineSize).Append(" 发\n");
+
+                    _statsBuilder.Append("<color=#7EC9D6>换弹耗时</color>  ").Append(weapon.ReloadDuration.ToString("F2")).Append(" 秒");
+                    if (_upgradeState != null && _upgradeState.GetStackCount(UpgradeId.SteadfastReload) > 0)
+                    {
+                        _statsBuilder.Append("  <color=#4ADE80>霸体换弹</color>");
+                    }
+                    _statsBuilder.Append('\n');
+
+                    _statsBuilder.Append("<color=#7EC9D6>弹道特性</color>  散射 ").Append(weapon.MultishotCount)
+                        .Append(" 发  ·  穿透 +").Append(weapon.BulletPierceCount).Append('\n');
+                }
+
+                float moveSpeed = player != null ? player.CurrentMoveSpeed : 0f;
+                int drPct = _upgradeState != null ? Mathf.RoundToInt(_upgradeState.CurrentDamageReductionRatio * 100f) : 0;
+                _statsBuilder.Append("<color=#7EC9D6>移动速度</color>  ").Append(moveSpeed.ToString("F1")).Append(" m/s\n");
+                _statsBuilder.Append("<color=#7EC9D6>常驻减伤</color>  ").Append(drPct).Append("%\n");
+
+                if (_upgradeState != null && _upgradeState.CurrentCritChance > 0.0001f)
+                {
+                    int critPct = Mathf.RoundToInt(_upgradeState.CurrentCritChance * 100f);
+                    int critMulPct = Mathf.RoundToInt(_upgradeState.CurrentCritMultiplier * 100f);
+                    _statsBuilder.Append("<color=#7EC9D6>暴击属性</color>  ").Append(critPct)
+                        .Append("%  ·  暴伤 ").Append(critMulPct).Append("%\n");
+                }
+
+                if (player != null)
+                {
+                    _statsBuilder.Append("<color=#7EC9D6>冲刺冷却</color>  ")
+                        .Append(player.DashCooldownDuration.ToString("F1")).Append(" 秒\n");
+                }
+
+                int burnLv = _upgradeState != null ? _upgradeState.GetStackCount(UpgradeId.IncendiaryRounds) : 0;
+                int poisonLv = _upgradeState != null ? _upgradeState.GetStackCount(UpgradeId.VenomRounds) : 0;
+                int slowLv = _upgradeState != null ? _upgradeState.GetStackCount(UpgradeId.HollowPointRounds) : 0;
+                _statsBuilder.Append("<color=#7EC9D6>异常流派</color>\n")
+                    .Append("<color=#FB923C>灼烧 Lv.").Append(burnLv).Append("</color> · ")
+                    .Append("<color=#4ADE80>剧毒 Lv.").Append(poisonLv).Append("</color> · ")
+                    .Append("<color=#38BDF8>减速 Lv.").Append(slowLv).Append("</color>");
+
+                _buildStatsText.text = _statsBuilder.ToString();
+            }
+
+            // 收集并排序已获取词条
+            _ownedScratch.Clear();
+            _ownedStacksScratch.Clear();
+            int totalEvolutionCount = 0;
+            IReadOnlyList<UpgradeDefinition> all = DefaultUpgradeTable.All;
+
+            for (int i = 0; i < all.Count; i++)
+            {
+                UpgradeDefinition def = all[i];
+                if (def == null)
+                {
+                    continue;
+                }
+
+                if (def.IsEvolution)
+                {
+                    totalEvolutionCount++;
+                }
+
+                int stack = _upgradeState != null ? _upgradeState.GetStackCount(def.Id) : 0;
+                if (stack > 0)
+                {
+                    _ownedScratch.Add(def);
+                    _ownedStacksScratch.Add(stack);
+                }
+            }
+
+            // 插入排序：稀有度降序 -> 层数降序 -> ID 升序（零 GC）
+            for (int i = 1; i < _ownedScratch.Count; i++)
+            {
+                UpgradeDefinition keyDef = _ownedScratch[i];
+                int keyStack = _ownedStacksScratch[i];
+                int j = i - 1;
+                while (j >= 0 && CompareOwnedOrder(keyDef, keyStack, _ownedScratch[j], _ownedStacksScratch[j]) < 0)
+                {
+                    _ownedScratch[j + 1] = _ownedScratch[j];
+                    _ownedStacksScratch[j + 1] = _ownedStacksScratch[j];
+                    j--;
+                }
+                _ownedScratch[j + 1] = keyDef;
+                _ownedStacksScratch[j + 1] = keyStack;
+            }
+
+            if (_buildSummaryText != null)
+            {
+                int kindCount = _upgradeState != null ? _upgradeState.GetOwnedUpgradeKindCount() : 0;
+                int totalStacks = _upgradeState != null ? _upgradeState.GetTotalUpgradeStackCount() : 0;
+                int ownedEvoCount = _upgradeState != null ? _upgradeState.GetOwnedEvolutionCount() : 0;
+                _buildSummaryText.text =
+                    $"已获取词条 <color=#B5F6FF>{kindCount}</color> 项  ·  累计 <color=#4ADE80>{totalStacks}</color> 层  ·  神话觉醒 <color=#F65D6F>{ownedEvoCount} / {totalEvolutionCount}</color>";
+            }
+
+            int ownedCount = _ownedScratch.Count;
+            if (_buildEmptyHintText != null)
+            {
+                _buildEmptyHintText.gameObject.SetActive(ownedCount == 0);
+            }
+
+            if (_buildListContent == null)
+            {
+                return;
+            }
+
+            EnsureBuildRowPoolSize(ownedCount);
+
+            for (int i = 0; i < _buildRowPool.Count; i++)
+            {
+                BuildOwnedRowView row = _buildRowPool[i];
+                if (i >= ownedCount)
+                {
+                    row.Root.SetActive(false);
+                    continue;
+                }
+
+                UpgradeDefinition def = _ownedScratch[i];
+                int stack = _ownedStacksScratch[i];
+                Color accent = GetRarityAccentColor(def.Rarity);
+
+                row.Root.SetActive(true);
+                row.Rect.anchoredPosition = new Vector2(0f, -i * (BuildRowHeight + BuildRowSpacing));
+                row.AccentBar.color = accent;
+                row.Background.color = def.IsEvolution
+                    ? new Color(0.24f, 0.11f, 0.16f, 0.90f)
+                    : new Color(0.11f, 0.25f, 0.30f, 0.85f);
+
+                string rarityName = DefaultUpgradeTable.GetRarityName(def.Rarity);
+                string categoryName = DefaultUpgradeTable.GetCategoryName(def.Category);
+                row.TitleText.text = $"{def.Title}  <size=15><color=#7EC9D6>[{categoryName} · {rarityName}]</color></size>";
+                row.TitleText.color = def.IsEvolution ? MythicAccent : SciFiMenuStyle.TitleColor;
+
+                if (def.IsEvolution)
+                {
+                    row.StackBadgeText.text = "<color=#F65D6F>已觉醒</color>";
+                }
+                else if (def.MaxStacks > 0)
+                {
+                    string colorHex = stack >= def.MaxStacks ? "#FBC842" : "#4ADE80";
+                    row.StackBadgeText.text = $"<color={colorHex}>Lv.{stack} / {def.MaxStacks}</color>";
+                }
+                else
+                {
+                    row.StackBadgeText.text = $"<color=#4ADE80>×{stack}</color>";
+                }
+
+                row.DescriptionText.text = def.Description.Replace("\n", "  ");
+            }
+
+            float contentHeight = ownedCount > 0
+                ? ownedCount * BuildRowHeight + (ownedCount - 1) * BuildRowSpacing + 8f
+                : 0f;
+            _buildListContent.sizeDelta = new Vector2(0f, contentHeight);
+
+            if (_buildScrollRect != null)
+            {
+                _buildScrollRect.verticalNormalizedPosition = 1f;
+            }
+        }
+
+        private static int CompareOwnedOrder(UpgradeDefinition a, int stackA, UpgradeDefinition b, int stackB)
+        {
+            if (a.Rarity != b.Rarity)
+            {
+                return b.Rarity.CompareTo(a.Rarity);
+            }
+
+            if (stackA != stackB)
+            {
+                return stackB.CompareTo(stackA);
+            }
+
+            return a.Id.CompareTo(b.Id);
+        }
+
+        private static Color GetRarityAccentColor(int rarity)
+        {
+            switch (rarity)
+            {
+                case UpgradeRarity.Rare:
+                    return RareAccent;
+                case UpgradeRarity.Epic:
+                    return EpicAccent;
+                case UpgradeRarity.Legendary:
+                    return LegendaryAccent;
+                case UpgradeRarity.Mythic:
+                    return MythicAccent;
+                default:
+                    return CommonAccent;
+            }
+        }
+
+        private void EnsureBuildRowPoolSize(int requiredCount)
+        {
+            while (_buildRowPool.Count < requiredCount)
+            {
+                _buildRowPool.Add(CreateBuildOwnedRow(_buildRowPool.Count));
+            }
+        }
+
+        private BuildOwnedRowView CreateBuildOwnedRow(int index)
+        {
+            GameObject cardGo = new GameObject($"BuildOwnedRow_{index}", typeof(RectTransform), typeof(Image));
+            cardGo.transform.SetParent(_buildListContent, false);
+            RectTransform rt = cardGo.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0f, 1f);
+            rt.anchorMax = new Vector2(1f, 1f);
+            rt.pivot = new Vector2(0.5f, 1f);
+            rt.sizeDelta = new Vector2(0f, BuildRowHeight);
+
+            Image bg = cardGo.GetComponent<Image>();
+            bg.sprite = SciFiMenuStyle.CardSprite;
+            bg.type = Image.Type.Sliced;
+            bg.color = new Color(0.11f, 0.25f, 0.30f, 0.85f);
+            bg.raycastTarget = false;
+
+            GameObject barGo = new GameObject("RarityBar", typeof(RectTransform), typeof(Image));
+            barGo.transform.SetParent(cardGo.transform, false);
+            RectTransform barRt = barGo.GetComponent<RectTransform>();
+            barRt.anchorMin = new Vector2(0f, 0f);
+            barRt.anchorMax = new Vector2(0f, 1f);
+            barRt.pivot = new Vector2(0f, 0.5f);
+            barRt.anchoredPosition = new Vector2(6f, 0f);
+            barRt.sizeDelta = new Vector2(5f, -16f);
+            Image accentBar = barGo.GetComponent<Image>();
+            accentBar.raycastTarget = false;
+
+            TMP_Text title = CreatePooledText("Title", cardGo.transform, 20f, FontStyles.Bold, SciFiMenuStyle.TitleColor, TextAlignmentOptions.MidlineLeft);
+            RectTransform titleRt = title.rectTransform;
+            titleRt.anchorMin = new Vector2(0f, 1f);
+            titleRt.anchorMax = new Vector2(1f, 1f);
+            titleRt.pivot = new Vector2(0f, 1f);
+            titleRt.anchoredPosition = new Vector2(20f, -8f);
+            titleRt.sizeDelta = new Vector2(-152f, 28f);
+
+            TMP_Text stackBadge = CreatePooledText("StackBadge", cardGo.transform, 17f, FontStyles.Bold, SciFiMenuStyle.AccentGold, TextAlignmentOptions.MidlineRight);
+            RectTransform badgeRt = stackBadge.rectTransform;
+            badgeRt.anchorMin = new Vector2(1f, 1f);
+            badgeRt.anchorMax = new Vector2(1f, 1f);
+            badgeRt.pivot = new Vector2(1f, 1f);
+            badgeRt.anchoredPosition = new Vector2(-16f, -8f);
+            badgeRt.sizeDelta = new Vector2(110f, 28f);
+
+            TMP_Text desc = CreatePooledText("Desc", cardGo.transform, 16f, FontStyles.Normal, SciFiMenuStyle.BodyColor, TextAlignmentOptions.MidlineLeft);
+            desc.textWrappingMode = TextWrappingModes.Normal;
+            RectTransform descRt = desc.rectTransform;
+            descRt.anchorMin = new Vector2(0f, 0f);
+            descRt.anchorMax = new Vector2(1f, 0f);
+            descRt.pivot = new Vector2(0.5f, 0f);
+            descRt.anchoredPosition = new Vector2(2f, 7f);
+            descRt.sizeDelta = new Vector2(-36f, 38f);
+
+            return new BuildOwnedRowView
+            {
+                Root = cardGo,
+                Rect = rt,
+                AccentBar = accentBar,
+                Background = bg,
+                TitleText = title,
+                StackBadgeText = stackBadge,
+                DescriptionText = desc
+            };
+        }
+
+        private TMP_Text CreatePooledText(
+            string name,
+            Transform parent,
+            float fontSize,
+            FontStyles style,
+            Color color,
+            TextAlignmentOptions alignment)
+        {
+            GameObject go = new GameObject(name, typeof(RectTransform), typeof(TextMeshProUGUI));
+            go.transform.SetParent(parent, false);
+            TextMeshProUGUI tmp = go.GetComponent<TextMeshProUGUI>();
+            TMP_FontAsset font = _fontAsset != null ? _fontAsset : (TMP_Settings.instance != null ? TMP_Settings.defaultFontAsset : null);
+            if (font != null)
+            {
+                tmp.font = font;
+            }
+            tmp.fontSize = fontSize;
+            tmp.fontStyle = style;
+            tmp.color = color;
+            tmp.alignment = alignment;
+            tmp.enableAutoSizing = false;
+            tmp.raycastTarget = false;
+            tmp.richText = true;
+            return tmp;
+        }
+
         private void RefreshSynergyRows()
         {
             if (_synergyRows == null)
@@ -308,64 +770,145 @@ namespace Game.HotUpdate
                 return;
             }
 
+            _synergyPriorityScratch.Clear();
+            _synergyOrderScratch.Clear();
+            int evolvedCount = 0;
+            int readyCount = 0;
+
+            float elapsedSeconds = _waveSpawner != null
+                ? _waveSpawner.ElapsedTime
+                : (_enemySpawner != null ? _enemySpawner.ElapsedSurvivalTime : -1f);
+            bool mythicUnlocked = elapsedSeconds < 0f || UpgradeRoller.IsMythicUnlocked(elapsedSeconds);
+
             for (int i = 0; i < _synergyRows.Length; i++)
             {
                 SynergyRowView row = _synergyRows[i];
-                if (row == null)
+                int priority = 3;
+
+                if (row != null)
                 {
-                    continue;
-                }
-
-                UpgradeDefinition def = DefaultUpgradeTable.FindById(row.EvolutionId);
-                if (def == null)
-                {
-                    continue;
-                }
-
-                UpgradeDefinition req1 = DefaultUpgradeTable.FindById(def.RequiredUpgradeId);
-                UpgradeDefinition req2 = DefaultUpgradeTable.FindById(def.RequiredUpgradeId2);
-
-                int s1 = _upgradeState != null ? _upgradeState.GetStackCount(def.RequiredUpgradeId) : 0;
-                int s2 = _upgradeState != null ? _upgradeState.GetStackCount(def.RequiredUpgradeId2) : 0;
-                int evoStack = _upgradeState != null ? _upgradeState.GetStackCount(def.Id) : 0;
-
-                bool met1 = s1 >= def.RequiredMinStack;
-                bool met2 = s2 >= def.RequiredMinStack2;
-
-                string name1 = req1 != null ? req1.Title : $"词条#{def.RequiredUpgradeId}";
-                string name2 = req2 != null ? req2.Title : $"词条#{def.RequiredUpgradeId2}";
-
-                string color1 = met1 ? "#4ADE80" : "#94A3B8";
-                string color2 = met2 ? "#4ADE80" : "#94A3B8";
-
-                if (row.RequirementText != null)
-                {
-                    row.RequirementText.text =
-                        $"<color={color1}>{name1} {Mathf.Min(s1, def.RequiredMinStack)}/{def.RequiredMinStack}</color>" +
-                        $"  +  " +
-                        $"<color={color2}>{name2} {Mathf.Min(s2, def.RequiredMinStack2)}/{def.RequiredMinStack2}</color>";
-                }
-
-                if (row.StatusText != null)
-                {
-                    if (evoStack > 0)
+                    UpgradeDefinition def = DefaultUpgradeTable.FindById(row.EvolutionId);
+                    if (def != null)
                     {
-                        row.StatusText.text = "<color=#F43F5E>已激活</color>";
+                        UpgradeDefinition req1 = DefaultUpgradeTable.FindById(def.RequiredUpgradeId);
+                        UpgradeDefinition req2 = DefaultUpgradeTable.FindById(def.RequiredUpgradeId2);
+
+                        int s1 = _upgradeState != null ? _upgradeState.GetStackCount(def.RequiredUpgradeId) : 0;
+                        int s2 = _upgradeState != null ? _upgradeState.GetStackCount(def.RequiredUpgradeId2) : 0;
+                        int evoStack = _upgradeState != null ? _upgradeState.GetStackCount(def.Id) : 0;
+
+                        bool met1 = s1 >= def.RequiredMinStack;
+                        bool met2 = s2 >= def.RequiredMinStack2;
+
+                        string name1 = req1 != null ? req1.Title : $"词条#{def.RequiredUpgradeId}";
+                        string name2 = req2 != null ? req2.Title : $"词条#{def.RequiredUpgradeId2}";
+
+                        string color1 = met1 ? "#4ADE80" : "#94A3B8";
+                        string color2 = met2 ? "#4ADE80" : "#94A3B8";
+
+                        if (row.RequirementText != null)
+                        {
+                            row.RequirementText.text =
+                                $"<color={color1}>{name1} {Mathf.Min(s1, def.RequiredMinStack)}/{def.RequiredMinStack}</color>" +
+                                $"  +  " +
+                                $"<color={color2}>{name2} {Mathf.Min(s2, def.RequiredMinStack2)}/{def.RequiredMinStack2}</color>";
+                        }
+
+                        if (evoStack > 0)
+                        {
+                            priority = 1;
+                            evolvedCount++;
+                            if (row.StatusText != null) row.StatusText.text = "<color=#F43F5E>已激活</color>";
+                            if (row.BorderImage != null) row.BorderImage.color = EvolvedBorder;
+                        }
+                        else if (met1 && met2)
+                        {
+                            priority = 0;
+                            readyCount++;
+                            if (row.StatusText != null)
+                            {
+                                row.StatusText.text = mythicUnlocked
+                                    ? "<color=#FBBF24>升级池已解锁</color>"
+                                    : "<color=#FBBF24>前置齐备 · 05:00解锁</color>";
+                            }
+                            if (row.BorderImage != null) row.BorderImage.color = ReadyBorder;
+                        }
+                        else if (s1 > 0 || s2 > 0)
+                        {
+                            priority = 2;
+                            if (row.StatusText != null) row.StatusText.text = "<color=#38D1FF>构筑进行中</color>";
+                            if (row.BorderImage != null) row.BorderImage.color = ProgressBorder;
+                        }
+                        else
+                        {
+                            priority = 3;
+                            if (row.StatusText != null) row.StatusText.text = "<color=#64748B>未解锁</color>";
+                            if (row.BorderImage != null) row.BorderImage.color = LockedBorder;
+                        }
                     }
-                    else if (met1 && met2)
+                }
+
+                _synergyPriorityScratch.Add(priority);
+                _synergyOrderScratch.Add(i);
+            }
+
+            // 插入排序：优先级升序（0 可解锁 -> 1 已激活 -> 2 进行中 -> 3 未解锁），同级保持原表顺序
+            for (int i = 1; i < _synergyOrderScratch.Count; i++)
+            {
+                int keyIdx = _synergyOrderScratch[i];
+                int keyPriority = _synergyPriorityScratch[keyIdx];
+                int keyOriginal = _synergyRows[keyIdx] != null ? _synergyRows[keyIdx].OriginalOrder : keyIdx;
+                int j = i - 1;
+
+                while (j >= 0)
+                {
+                    int cmpIdx = _synergyOrderScratch[j];
+                    int cmpPriority = _synergyPriorityScratch[cmpIdx];
+                    int cmpOriginal = _synergyRows[cmpIdx] != null ? _synergyRows[cmpIdx].OriginalOrder : cmpIdx;
+
+                    if (keyPriority < cmpPriority || (keyPriority == cmpPriority && keyOriginal < cmpOriginal))
                     {
-                        row.StatusText.text = "<color=#FBBF24>升级池已解锁</color>";
+                        _synergyOrderScratch[j + 1] = cmpIdx;
+                        j--;
                     }
                     else
                     {
-                        row.StatusText.text = "<color=#64748B>未解锁</color>";
+                        break;
                     }
                 }
 
-                if (row.BorderImage != null)
+                _synergyOrderScratch[j + 1] = keyIdx;
+            }
+
+            for (int pos = 0; pos < _synergyOrderScratch.Count; pos++)
+            {
+                SynergyRowView row = _synergyRows[_synergyOrderScratch[pos]];
+                if (row != null && row.CardRect != null)
                 {
-                    row.BorderImage.color = evoStack > 0 ? EvolvedBorder : (met1 && met2 ? ReadyBorder : LockedBorder);
+                    row.CardRect.anchoredPosition = new Vector2(0f, -pos * (SynergyCardHeight + SynergyCardSpacing));
                 }
+            }
+
+            if (_synergyTipText != null)
+            {
+                if (mythicUnlocked)
+                {
+                    _synergyTipText.text =
+                        $"共 {_synergyRows.Length} 套神话觉醒（已激活 <color=#F65D6F>{evolvedCount}</color> · 可解锁 <color=#C084FC>{readyCount}</color> · 神话池已开放）  ·  滚轮或拖动右侧滚动条查看全部";
+                }
+                else
+                {
+                    int remainTotal = Mathf.Max(0, Mathf.CeilToInt(UpgradeRoller.MythicUnlockSeconds - elapsedSeconds));
+                    int rMin = remainTotal / 60;
+                    int rSec = remainTotal % 60;
+                    _synergyTipText.text =
+                        $"共 {_synergyRows.Length} 套神话觉醒（满 05:00 解锁入池，剩余 <color=#FBBF24>{rMin:00}:{rSec:00}</color> · 已齐备 <color=#C084FC>{readyCount}</color>）  ·  滚轮或拖动右侧滚动条查看全部";
+                }
+            }
+
+            if (_synergyScrollRect != null)
+            {
+                _synergyScrollRect.verticalNormalizedPosition = 1f;
             }
         }
 

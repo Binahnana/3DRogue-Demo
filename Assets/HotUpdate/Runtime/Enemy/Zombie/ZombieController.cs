@@ -75,6 +75,8 @@ namespace Game.HotUpdate
         [SerializeField] private AudioClip[] _hitClips;
         [SerializeField] private AudioClip[] _deathClips;
 
+        private const float MaxExternalPushSpeed = 14f;
+
         private Collider[] _hitColliders;
         private ZombieAnimatorBridge _animatorBridge;
         private ZombieStateContext _context;
@@ -86,7 +88,11 @@ namespace Game.HotUpdate
         private float _currentHealth = 100f;
         private float _currentAttackDamage = 15f;
         private float _currentMoveSpeed;
+        private float _innateSpeedMultiplier = 1f;
         private float _externalSpeedMultiplier = 1f;
+        private bool _externalActionLocked;
+        private Vector3 _externalPushVelocity;
+        private float _externalPushDecay = 16f;
         private Vector3 _baseLocalScale = Vector3.one;
         private bool _hasBaseLocalScale;
 
@@ -112,8 +118,40 @@ namespace Game.HotUpdate
         /// <summary>配置的移动速度。</summary>
         public float ConfiguredMoveSpeed => _moveSpeed;
 
-        /// <summary>当前生效的移动速度（已含波次移速倍率与外部减速/加速倍率）。</summary>
-        public float CurrentMoveSpeed => (_currentMoveSpeed > 0f ? _currentMoveSpeed : _moveSpeed) * _externalSpeedMultiplier;
+        /// <summary>当前是否处于外部技能行动锁状态（锁定期间暂停普通状态机推演，死亡态除外）。</summary>
+        public bool ExternalActionLocked => _externalActionLocked;
+
+        /// <summary>当前生效的移动速度（已含波次移速倍率、固有阶段倍率与外部减速/加速倍率）。</summary>
+        public float CurrentMoveSpeed =>
+            (_currentMoveSpeed > 0f ? _currentMoveSpeed : _moveSpeed) * _innateSpeedMultiplier * _externalSpeedMultiplier;
+
+        /// <summary>设置外部行动锁（供 Boss 等技能系统在冲锋/震地期间接管移动与动作）。</summary>
+        public void SetExternalActionLocked(bool locked)
+        {
+            _externalActionLocked = locked;
+            if (locked)
+            {
+                _context?.StopMovement();
+            }
+            else if (_isAlive && isActiveAndEnabled && _context != null)
+            {
+                _context.EnsureAgentOnNavMeshOrFallback(transform.position);
+                if (CurrentState == ZombieStateId.Chase)
+                {
+                    _context.StartChasing();
+                }
+            }
+        }
+
+        /// <summary>设置固有移速倍率（供 Boss 狂暴二阶段等自身状态调用，与外部减速正交叠加）。</summary>
+        public void SetInnateSpeedMultiplier(float multiplier)
+        {
+            _innateSpeedMultiplier = Mathf.Clamp(multiplier, 0.2f, 3.0f);
+            if (_navMeshAgent != null && _navMeshAgent.isActiveAndEnabled)
+            {
+                _navMeshAgent.speed = CurrentMoveSpeed;
+            }
+        }
 
         /// <summary>设置外部移速倍率（供减速/冰冻等异常状态调用，不覆盖波次基础移速）。</summary>
         public void SetExternalSpeedMultiplier(float multiplier)
@@ -204,6 +242,19 @@ namespace Game.HotUpdate
             EnsureComponentsAndMachine();
         }
 
+        private void OnEnable()
+        {
+            if (_componentsInitialized && _hitColliders != null)
+            {
+                CharacterCollisionFilter.RefreshEnemyColliders(_hitColliders);
+            }
+        }
+
+        private void OnDisable()
+        {
+            CharacterCollisionFilter.UnregisterEnemyColliders(_hitColliders);
+        }
+
         private void Start()
         {
             if (!_initializedFromPool)
@@ -214,16 +265,35 @@ namespace Game.HotUpdate
 
         private void Update()
         {
-            _stateMachine?.Update(Time.deltaTime);
+            float dt = Time.deltaTime;
+            if (_isAlive && _externalPushVelocity.sqrMagnitude > 0.0001f && dt > 0f)
+            {
+                MoveBySkillDelta(_externalPushVelocity * dt);
+                _externalPushVelocity = Vector3.MoveTowards(_externalPushVelocity, Vector3.zero, _externalPushDecay * dt);
+                if (_externalPushVelocity.sqrMagnitude <= 0.0001f)
+                {
+                    _externalPushVelocity = Vector3.zero;
+                }
+            }
+
+            if (!_externalActionLocked || IsDead)
+            {
+                _stateMachine?.Update(dt);
+            }
         }
 
         private void FixedUpdate()
         {
-            _stateMachine?.FixedUpdate(Time.fixedDeltaTime);
+            if (!_externalActionLocked || IsDead)
+            {
+                _stateMachine?.FixedUpdate(Time.fixedDeltaTime);
+            }
         }
 
         private void OnDestroy()
         {
+            CharacterCollisionFilter.UnregisterEnemyColliders(_hitColliders);
+
             if (_stateMachine != null)
             {
                 _stateMachine.OnStateChanged -= HandleStateChanged;
@@ -243,7 +313,10 @@ namespace Game.HotUpdate
             _currentHealth = _maxHealth;
             _currentAttackDamage = Mathf.Max(0f, _scaleDamageWithDifficulty ? _attackDamage * diff : _attackDamage);
             float speedMul = Mathf.Max(0.1f, spawnContext.SpeedMultiplier > 0f ? spawnContext.SpeedMultiplier : 1f);
+            _innateSpeedMultiplier = 1f;
             _externalSpeedMultiplier = 1f;
+            _externalActionLocked = false;
+            _externalPushVelocity = Vector3.zero;
             _currentMoveSpeed = Mathf.Max(0.1f, _moveSpeed * speedMul);
             float scaleMul = Mathf.Max(0.1f, spawnContext.ScaleMultiplier > 0f ? spawnContext.ScaleMultiplier : 1f);
             transform.localScale = _baseLocalScale * scaleMul;
@@ -256,6 +329,7 @@ namespace Game.HotUpdate
             _context.ClearAllKnockback();
             _context.ResetAttackCooldown();
             _context.SetCollidersEnabled(true);
+            CharacterCollisionFilter.RefreshEnemyColliders(_hitColliders);
             _context.EnsureAgentOnNavMeshOrFallback(transform.position);
             _context.SetTarget(spawnContext.TargetPlayer, spawnContext.PlayerController);
 
@@ -306,9 +380,39 @@ namespace Game.HotUpdate
             }
 
             _currentMoveSpeed = _moveSpeed;
+            _innateSpeedMultiplier = 1f;
+            _externalActionLocked = false;
+            _externalPushVelocity = Vector3.zero;
             IsEliteInstance = false;
             IsBossInstance = false;
             _initializedFromPool = false;
+            CharacterCollisionFilter.UnregisterEnemyColliders(_hitColliders);
+        }
+
+        /// <summary>
+        /// 施加独立于状态机的平滑水平外推速度（用于玩家冲刺、受击脱困或 Boss 技能清场推散）。
+        /// 不改变当前 FSM 状态、不进入 Hit 硬直、不打断 Attack。
+        /// </summary>
+        public void ApplyExternalPush(Vector3 worldDirectionXZ, float initialSpeed, float decay = 16f, bool ignoreBoss = true)
+        {
+            if (!_isAlive || initialSpeed <= 0f || (ignoreBoss && IsBossInstance))
+            {
+                return;
+            }
+
+            Vector3 flat = new Vector3(worldDirectionXZ.x, 0f, worldDirectionXZ.z);
+            if (flat.sqrMagnitude < 0.0001f)
+            {
+                return;
+            }
+
+            _externalPushVelocity += flat.normalized * initialSpeed;
+            if (_externalPushVelocity.sqrMagnitude > MaxExternalPushSpeed * MaxExternalPushSpeed)
+            {
+                _externalPushVelocity = _externalPushVelocity.normalized * MaxExternalPushSpeed;
+            }
+
+            _externalPushDecay = Mathf.Max(1f, decay);
         }
 
         /// <summary>
@@ -448,6 +552,9 @@ namespace Game.HotUpdate
             }
 
             _currentMoveSpeed = _moveSpeed;
+            _innateSpeedMultiplier = 1f;
+            _externalActionLocked = false;
+            _externalPushVelocity = Vector3.zero;
             IsEliteInstance = false;
             IsBossInstance = false;
             _isAlive = true;
@@ -456,6 +563,7 @@ namespace Game.HotUpdate
             _context.ClearPendingHitDuration();
             _context.ResetAttackCooldown();
             _context.SetCollidersEnabled(true);
+            CharacterCollisionFilter.RefreshEnemyColliders(_hitColliders);
             _context.EnsureAgentOnNavMeshOrFallback(transform.position);
             _animatorBridge.SnapToLocomotionImmediate();
 
@@ -521,6 +629,33 @@ namespace Game.HotUpdate
             if (immuneToHitStagger.HasValue) _immuneToHitStagger = immuneToHitStagger.Value;
         }
 
+        internal void TriggerSkillAttackAnimation()
+        {
+            _animatorBridge?.TriggerAttack();
+        }
+
+        internal void SetSkillLocomotionSpeed(float normalized)
+        {
+            _animatorBridge?.SetMoveSpeed(normalized, 0f, 0f);
+        }
+
+        internal void MoveBySkillDelta(Vector3 worldDelta)
+        {
+            if (_context != null && _context.CanUseNavMeshAgent)
+            {
+                _navMeshAgent.Move(worldDelta);
+            }
+            else
+            {
+                transform.position += new Vector3(worldDelta.x, 0f, worldDelta.z);
+            }
+        }
+
+        internal void ResyncNavMeshAfterSkill()
+        {
+            _context?.EnsureAgentOnNavMeshOrFallback(transform.position);
+        }
+
         internal void NotifyAttackHit(Transform target, float damage)
         {
             OnAttackHit?.Invoke(this, target, damage);
@@ -567,6 +702,7 @@ namespace Game.HotUpdate
             }
 
             _hitColliders = hitList.ToArray();
+            CharacterCollisionFilter.RefreshEnemyColliders(_hitColliders);
             _animatorBridge = new ZombieAnimatorBridge(_animator);
             _context = new ZombieStateContext(this, _navMeshAgent, _hitColliders, _audioSource, _animatorBridge);
 
@@ -595,6 +731,9 @@ namespace Game.HotUpdate
             }
 
             _currentMoveSpeed = _moveSpeed;
+            _innateSpeedMultiplier = 1f;
+            _externalActionLocked = false;
+            _externalPushVelocity = Vector3.zero;
             IsEliteInstance = false;
             IsBossInstance = false;
             _isAlive = true;
@@ -604,6 +743,7 @@ namespace Game.HotUpdate
             _context.ClearAllKnockback();
             _context.ResetAttackCooldown();
             _context.SetCollidersEnabled(true);
+            CharacterCollisionFilter.RefreshEnemyColliders(_hitColliders);
             _context.EnsureAgentOnNavMeshOrFallback(transform.position);
             _animatorBridge.SnapToLocomotionImmediate();
 
@@ -619,6 +759,8 @@ namespace Game.HotUpdate
             }
 
             _isAlive = false;
+            _externalActionLocked = false;
+            _externalPushVelocity = Vector3.zero;
             _stateMachine.ChangeState(ZombieStateId.Dead);
         }
 

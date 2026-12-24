@@ -82,6 +82,38 @@ namespace Game.HotUpdate
         /// <summary>空尖弹头：命中附加减速效果（移速降低 25%，叠加最高 60%，持续 2.5s）。</summary>
         public const int HollowPointRounds = 25;
 
+        // ── 金色传说强力单卡词条 ──
+        /// <summary>终焉弹幕：伤害 +45%、穿透 +2、弹匣 +6、射速 +25%。</summary>
+        public const int ApexArsenal = 26;
+
+        /// <summary>超新星：击杀敌人触发 3.8m 范围爆轰，造成 55 点伤害。</summary>
+        public const int SupernovaBlast = 27;
+
+        /// <summary>死神收割：击杀回复 5 生命并补回 +2 弹药，常驻减伤 +15%。</summary>
+        public const int ReaperHarvest = 28;
+
+        /// <summary>不朽圣盾：换弹完成获得 30% 最大生命护盾与 0.6s 无敌帧，换弹速度 +20%。</summary>
+        public const int AegisReload = 29;
+
+        /// <summary>处刑弹：直接斩杀生命低于 20% 的普通敌人，对精英与 Boss 伤害 +40%。</summary>
+        public const int JudgementRounds = 30;
+
+        // ── 新增史诗（Epic）词条 ──
+        /// <summary>连锁电弧：每第 3 次命中向周围最多 2 名敌人弹射 65% 伤害电弧。</summary>
+        public const int ChainLightning = 31;
+
+        /// <summary>终弹强击：弹匣最后 2 发子弹伤害 +70% 且穿透 +1（2 层扩至最后 3 发、伤害 +120%）。</summary>
+        public const int FinalRoundOverload = 32;
+
+        /// <summary>幻影突袭：冲刺冷却缩短 22%，每次冲刺补回 50% 弹匣并获得 2.0s 增伤。</summary>
+        public const int PhantomDash = 33;
+
+        /// <summary>动能护盾：每击杀 5 名敌人获得 10% 最大生命护盾，持盾期间移速与伤害提升。</summary>
+        public const int KineticBarrier = 34;
+
+        /// <summary>弱点校准：获得 +18% 暴击率（暴伤 175%，满 3 层 195%），对精英/Boss 额外 +10% 暴击率。</summary>
+        public const int CriticalCaliber = 35;
+
         // ── 双词条觉醒/质变词条 ──
         /// <summary>弹幕风暴（扇形散射 + 击杀续弹）。</summary>
         public const int BulletStorm = 101;
@@ -131,5 +163,6 @@ namespace Game.HotUpdate
         public const int Rare = 1;
         public const int Epic = 2;
         public const int Legendary = 3;
+        public const int Mythic = 4;
     }
 }

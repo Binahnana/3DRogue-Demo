@@ -24,7 +24,9 @@ namespace Game.AoT.Editor
         private const string HotUpdateDllDir = "Assets/HotUpdateDLL";
         private const string AotMetaDllDir = "Assets/HotUpdateDLL/AOT";
         private const string PrefabDir = "Assets/Resource/Prefab";
-        private const string SampleScenePath = "Assets/Scenes/SampleScene.unity";
+        private const string StartMenuScenePath = "Assets/Scenes/Startmenu.unity";
+        private const string RunScenePath = "Assets/Scenes/Run.unity";
+        private const string LegacySampleScenePath = "Assets/Scenes/SampleScene.unity";
 
         /// <summary>
         /// 一键配置 HybridCLRSettings 与 YooAsset DefaultPackage 资源收集器。
@@ -182,10 +184,20 @@ namespace Game.AoT.Editor
                 addressRuleName: nameof(AddressByFileName),
                 collectorType: ECollectorType.MainAssetCollector);
 
+            RemoveStaleCollector(package, "Scene", LegacySampleScenePath);
+
             UpsertCollectorGroup(
                 package,
                 groupName: "Scene",
-                collectPath: SampleScenePath,
+                collectPath: StartMenuScenePath,
+                packRuleName: nameof(PackSeparately),
+                addressRuleName: nameof(AddressByFileName),
+                collectorType: ECollectorType.MainAssetCollector);
+
+            UpsertCollectorGroup(
+                package,
+                groupName: "Scene",
+                collectPath: RunScenePath,
                 packRuleName: nameof(PackSeparately),
                 addressRuleName: nameof(AddressByFileName),
                 collectorType: ECollectorType.MainAssetCollector);
@@ -194,6 +206,22 @@ namespace Game.AoT.Editor
             BundleCollectorSettingData.SaveFile();
 
             Debug.Log("[HotUpdateBuildTools] YooAsset BundleCollectorSetting 已配置并保存。");
+        }
+
+        private static void RemoveStaleCollector(BundleCollectorPackage package, string groupName, string stalePath)
+        {
+            var group = package.Groups.FirstOrDefault(g => g.GroupName == groupName);
+            if (group == null || group.Collectors == null)
+            {
+                return;
+            }
+
+            int removed = group.Collectors.RemoveAll(c => c.CollectPath == stalePath);
+            if (removed > 0)
+            {
+                BundleCollectorSettingData.ModifyGroup(package, group);
+                Debug.Log($"[HotUpdateBuildTools] 已从分组 {groupName} 移除失效收集条目: {stalePath}");
+            }
         }
 
         private static void UpsertCollectorGroup(
