@@ -65,3 +65,6 @@
 *.otf filter=lfs diff=lfs merge=lfs -text
 *.OTF filter=lfs diff=lfs merge=lfs -text
 *.ttc filter=lfs diff=lfs merge=lfs -text
+
+# README showcase screenshots (stored directly in Git for reliable GitHub rendering without consuming LFS bandwidth)
+docs/images/** -filter -diff -merge -text

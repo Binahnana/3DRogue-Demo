@@ -14,6 +14,20 @@
 
 ---
 
+## 游戏画面展示
+
+| 主菜单界面 | 夜景实战与战术 HUD |
+| :---: | :---: |
+| ![主菜单界面](docs/images/menu.jpg) | ![夜景实战与战术 HUD](docs/images/battle.jpg) |
+| 末日主题主视觉，集成开始作战、觉醒图鉴、游戏设置与退出入口 | 50° 战术照明锥、角色定位环、URP Decal 血迹与波次倒计时 HUD |
+
+| 肉鸽升级三选一 | 局内构筑与音频 / 显示设置 |
+| :---: | :---: |
+| ![肉鸽升级三选一](docs/images/levelup.jpg) | ![局内构筑与音频 / 显示设置](docs/images/settings.jpg) |
+| 普通 / 稀有 / 史诗词条选卡、觉醒路线前置提示与 `[R]` 免费刷新 | 三页签暂停菜单，支持音量调节、全屏/窗口切换与多档分辨率实时应用 |
+
+---
+
 ## 核心环境与技术栈
 
 | 组件 | 版本 / 说明 |
@@ -146,6 +160,7 @@ flowchart LR
 │   ├── TextMesh Pro/               # TMP 资源与默认字体回退配置
 │   ├── BundleCollectorSetting.asset
 │   └── InputSystem_Actions.inputactions
+├── docs/images/                    # README 游戏画面展示截图
 ├── Packages/manifest.json
 ├── ProjectSettings/
 ├── AGENTS.md                       # 工程架构约定与避坑指南
