@@ -4,11 +4,12 @@
 ![Unity](https://img.shields.io/badge/Unity-6000.3.21f1-000000?style=flat-square&logo=unity)
 ![URP](https://img.shields.io/badge/URP-17.3.0%20Forward+-222222?style=flat-square)
 ![HotUpdate](https://img.shields.io/badge/HotUpdate-HybridCLR%20%2B%20YooAsset%203.0.7-2EA043?style=flat-square)
-![Tests](https://img.shields.io/badge/PlayMode%20Tests-15%20Suites%20%2F%2093%20Tests-8957E5?style=flat-square)
+![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Android-3DDC84?style=flat-square&logo=android&logoColor=white)
+![Tests](https://img.shields.io/badge/PlayMode%20Tests-16%20Suites%20%2F%2099%20Tests-8957E5?style=flat-square)
 
 > [!IMPORTANT]
 > **声明：此项目全由 Gemini 实现。**
-> 从底层架构设计、HybridCLR + YooAsset 热更新集成、角色双通道状态机、敌人与关底 Boss AI、44 项肉鸽构筑与 UI、夜景战术照明与自定义 Shader、音效声道隔离整合，到 15 套（93 项）自动化 PlayMode 集成测试及仓库整理，均由 **Gemini** 独立完成。
+> 从底层架构设计、HybridCLR + YooAsset 热更新集成、角色双通道状态机、敌人与关底 Boss AI、44 项肉鸽构筑与 UI、夜景战术照明与自定义 Shader、音效声道隔离整合，到 16 套（99 项）自动化 PlayMode 集成测试及仓库整理，均由 **Gemini** 独立完成。
 
 一款基于 **Unity 6000.3.21f1（URP Forward+）** 打造的 3D 俯视角肉鸽生存射击 Demo。玩家将在冷蓝夜色笼罩的街区中，依托前方 50° 战术照明锥与手中武器，迎战持续 10 分钟、共 7 波递进演化的写实尸潮，构筑专属词条与神话觉醒组合，最终击败双阶段关底 Boss。
 
@@ -25,6 +26,11 @@
 | :---: | :---: |
 | ![肉鸽升级三选一](docs/images/levelup.jpg) | ![局内构筑与音频 / 显示设置](docs/images/settings.jpg) |
 | 普通 / 稀有 / 史诗词条选卡、觉醒路线前置提示与 `[R]` 免费刷新 | 三页签暂停菜单，支持音量调节、全屏/窗口切换与多档分辨率实时应用 |
+
+| Android 真机实战（虚拟双摇杆） | Android 真机升级三选一 |
+| :---: | :---: |
+| ![Android 真机实战](docs/images/mobile-battle.jpg) | ![Android 真机升级三选一](docs/images/mobile-levelup.jpg) |
+| 左移动/右双段瞄准连发摇杆、换弹/冲刺按钮、右上适配弹药栏与加粗曳光弹 | 挖孔屏 SafeArea 安全区适配、防按住摇杆误触保护与纯触屏操作提示 |
 
 ---
 
@@ -87,6 +93,11 @@
 ### 6. HybridCLR + YooAsset 3.0.7 热更新架构
 清晰拆分 `AoT` 引导层与 `HotUpdate` 业务层，场景流转支持 YooAsset 与 `SceneManager` 双模式回退，开箱即可在编辑器直开单场景调试，也可走完整热更启动流。
 
+### 7. PC / Android 双端适配与移动端表现优化
+- **双端模式切换与安全区适配**：`ControlSchemeDetector` 支持 `Auto / Touch / Desktop` 模式检测与手动切换（移动真机自动设 60 FPS 与防息屏）；`SafeAreaFitter` 统一适配挖孔屏安全区并自适应隐藏桌面端专属设置项。
+- **虚拟双摇杆与防误触**：左摇杆负责移动，右摇杆采用双段阈值（死区静默、`0.12~0.28` 仅转向瞄准、`>=0.28` 自动连发），配套独立换弹/冲刺触控按钮；升级三选一面板同步检测触控输入，防止按住摇杆升级误选。
+- **弹道与枪口焰移动端增强**：默认采用双层加粗曳光弹与宽体判敌射线；新增程序化 3D HDR 枪口焰（`MuzzleFlashVisual`，共享加法材质 + `MaterialPropertyBlock` 零 GC）并提升 `Mobile_RPAsset` 每物体附加光上限至 8，确保移动端战斗光影清晰锐利。
+
 ---
 
 ## 操作按键说明
@@ -101,6 +112,15 @@
 | 局内菜单 | `Tab` / `Esc` | 打开 / 关闭构筑、觉醒图鉴与设置菜单 |
 | 主菜单 | `W` / `S` 或 `↑` / `↓` / 鼠标悬停 | 切换菜单选项 |
 | 主菜单 | `Enter` / `Space` / 鼠标左键 | 确认选择（`Esc` 返回上一级/关闭弹窗） |
+
+**Android 触控操作**：
+
+| 场景 | 触控操作 | 功能 |
+| :--- | :--- | :--- |
+| 局内战斗 | 左半屏虚拟摇杆 | 角色全向移动 |
+| 局内战斗 | 右半屏虚拟摇杆 | 轻推仅转向瞄准，推满自动连发 |
+| 局内战斗 | 右下换弹 / 冲刺按钮 | 手动换弹 / 触发战术冲刺 |
+| 局内菜单 | 右上菜单 / 设置按钮 | 打开构筑、觉醒图鉴与设置菜单 |
 
 ---
 
@@ -132,13 +152,13 @@ flowchart LR
 │   ├── HotUpdate/Runtime/          # 全部热更新玩法代码 (Game.HotUpdate)
 │   │   ├── Audio/                  # RunBgmController (常态/Boss BGM 切换)
 │   │   ├── Camera/                 # TopDownCamera 双锚点死区摄像机套件
-│   │   ├── Combat/                 # IDamageable、PistolWeapon、弹道、电弧、碰撞过滤
+│   │   ├── Combat/                 # IDamageable、PistolWeapon、弹道、MuzzleFlashVisual 枪口焰、电弧、碰撞过滤
 │   │   ├── Core/                   # GameSession 局内引导
 │   │   ├── Enemy/                  # WaveSpawner、EnemySpawner、Zombie/、Boss/
 │   │   ├── FSM/                    # 通用有限状态机基础层
 │   │   ├── Player/                 # 双通道角色控制、PlayerHealth、照明锥与透视指示
 │   │   ├── Progression/            # 经验、血包与 Upgrade/ 肉鸽升级系统
-│   │   ├── UI/                     # MainMenu/、HUD、波次/Boss 血条、选卡与结算面板
+│   │   ├── UI/                     # MainMenu/、Mobile/ 双摇杆与 SafeArea 适配、HUD、波次/Boss 血条、选卡与结算面板
 │   │   ├── VFX/Blood/              # URP Decal 血液池与受击血雾 HUD
 │   │   └── HotUpdateEntry.cs       # 热更新主入口
 │   ├── HotUpdateDLL/               # 编译导出的热更 DLL 资产
@@ -156,11 +176,11 @@ flowchart LR
 │   │   └── UI/                     # 主菜单原画/徽标与科幻 HUD 切图
 │   ├── Scenes/                     # BootScene、Startmenu、Run 及烘焙 NavMesh 资产
 │   ├── Settings/                   # URP 管线配置、PC/Mobile Renderer、后处理 Profile
-│   ├── Tests/PlayMode/             # 15 个 PlayMode 集成测试套件（93 项测试）
+│   ├── Tests/PlayMode/             # 16 个 PlayMode 集成测试套件（99 项测试）
 │   ├── TextMesh Pro/               # TMP 资源与默认字体回退配置
 │   ├── BundleCollectorSetting.asset
 │   └── InputSystem_Actions.inputactions
-├── docs/images/                    # README 游戏画面展示截图
+├── docs/images/                    # README 游戏画面展示截图（PC 端与 Android 真机）
 ├── Packages/manifest.json
 ├── ProjectSettings/
 ├── AGENTS.md                       # 工程架构约定与避坑指南
@@ -190,7 +210,10 @@ flowchart LR
    - `HybridCLR/Generate/All`（生成最新 `link.xml`、`AOTGenericReferences.cs` 与裁剪 AOT DLL；完成后待域重载再执行下一步）
    - `Tools/HotUpdate/2. 编译热更 DLL 并拷贝到 HotUpdateDLL`
    - `Tools/HotUpdate/3. 构建 YooAsset 内置资源包 (OfflinePlayMode)`（输出至 `Assets/StreamingAssets/yoo/`）
+   - `Tools/HotUpdate/4. 校验并应用 Android 平台推荐设置`
+   - `Tools/HotUpdate/5. 一键准备当前平台发布资源 (Generate -> 编译DLL -> 构建内置包)`（按序执行 `Generate/All` → 编译热更 DLL → 构建当前平台内置包并写入 `DefaultPackage.buildinfo.json`，内建打包前平台/哈希防呆校验，真机启动日志落盘 `Application.persistentDataPath/boot_trace.log` 且失败时自动弹出诊断面板与重试按钮）
    - 打包 Player 时以 `Assets/Scenes/BootScene.unity` 作为启动场景（`Startmenu` / `Run` 均从 `StreamingAssets/yoo/DefaultPackage` 热更加载）。
+   - `Assets/StreamingAssets/yoo/` 为按目标平台生成的离线内置资源包，已由 `.gitignore` 排除（不纳入 Git 跟踪）；Editor 调试直接走 `EditorSimulateMode`，打包 PC / Android Player 前执行步骤 5 即可一键生成。
 
 > **提示**：修改 `Run.unity` 中的 `/Map` 障碍物布局后，请重新烘焙 `NavMeshSurface` 并保存至 `Assets/Scenes/SampleScene/NavMesh-Navigation.asset`。
 
@@ -198,7 +221,7 @@ flowchart LR
 
 ## 自动化测试
 
-`Assets/Tests/PlayMode/` 包含 **15 个测试套件、共 93 项 PlayMode 集成测试**，通过 Unity `Window → General → Test Runner → PlayMode` 运行全部或单项测试：
+`Assets/Tests/PlayMode/` 包含 **16 个测试套件、共 99 项 PlayMode 集成测试**，通过 Unity `Window → General → Test Runner → PlayMode` 运行全部或单项测试：
 
 | 测试文件 | 用例数 | 覆盖范围 |
 | :--- | :---: | :--- |
@@ -207,6 +230,7 @@ flowchart LR
 | `TopDownCameraDeadZonePlayModeTests.cs` | 9 | 双锚点死区求解、前瞻防微动与边界裁剪 |
 | `BloodEffectPlayModeTests.cs` | 7 | URP Decal 血液池化上限、淘汰与受击血雾 HUD |
 | `WaveSpawnerPlayModeTests.cs` | 7 | 7 波时间表、双普通怪混刷、关底 Boss 出生与胜利清场 |
+| `MobileDualStickAndBulletPlayModeTests.cs` | 6 | PC/Android 双端输入检测、虚拟双摇杆与防误触、加粗曳光弹、程序化 HDR 枪口焰与移动端附加光预算 |
 | `Phase3EscapeAndReadabilityPlayModeTests.cs` | 6 | 防围死软阻滞、主动冲刺、透视轮廓与可读性指示器 |
 | `PlayerHudPlayModeTests.cs` | 6 | 局内 HUD 数值绑定、护盾展示、弹匣上限与换弹打断 |
 | `PlayerVoiceAudioPlayModeTests.cs` | 5 | 玩家人声声道隔离、护盾吸收静音与死亡跨冻帧播放 |
