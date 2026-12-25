@@ -8,6 +8,7 @@
 /[Uu]ser[Ss]ettings/
 /[Mm]emoryCaptures/
 /[Rr]ecordings/
+/.utmp/
 
 # Never ignore Asset meta data
 !/[Aa]ssets/**/*.meta
@@ -24,6 +25,8 @@
 # HybridCLR / YooAsset local build cache (keep Assets/ source & config directories)
 /HybridCLRData/
 /Bundles/
+/[Aa]ssets/StreamingAssets/yoo.meta
+/[Aa]ssets/StreamingAssets/yoo/
 
 # Visual Studio / Rider / VS Code / IDE generated files
 /.vs/
