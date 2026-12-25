@@ -39,7 +39,8 @@ namespace Game.HotUpdate
         [SerializeField] private UpgradeCardView[] _cardViews = new UpgradeCardView[3];
 
         private const string HintLockedText = "升级展开中，请稍候...";
-        private const string HintWaitingReleaseText = "松开鼠标左键后即可选择";
+        private const string HintWaitingReleaseDesktopText = "松开鼠标左键后即可选择";
+        private const string HintWaitingReleaseTouchText = "松开手指后即可选择";
         private const string HintReadyText = "点击卡片或按  [1] [2] [3]  选择   ·   按  [R]  刷新选项";
         private const string HintReadyTouchText = "点击卡片选择强化  ·  点击上方按钮刷新选项";
 
@@ -134,9 +135,31 @@ namespace Game.HotUpdate
             ApplyHiddenStateImmediate();
         }
 
+        private void OnEnable()
+        {
+            ControlSchemeDetector.OnTouchControlsModeChanged += HandleTouchControlsModeChanged;
+        }
+
+        private void OnDisable()
+        {
+            ControlSchemeDetector.OnTouchControlsModeChanged -= HandleTouchControlsModeChanged;
+        }
+
         private void OnDestroy()
         {
+            ControlSchemeDetector.OnTouchControlsModeChanged -= HandleTouchControlsModeChanged;
             UnsubscribeCardEvents();
+        }
+
+        private void HandleTouchControlsModeChanged(bool isTouchActive)
+        {
+            UpdateRerollButtonVisual();
+            if (_isOpen && _hintDisplayState != HintStateNone)
+            {
+                int currentState = _hintDisplayState;
+                _hintDisplayState = HintStateNone;
+                UpdateHintVisual(currentState);
+            }
         }
 
         private void Update()
@@ -474,7 +497,7 @@ namespace Game.HotUpdate
                     _hintText.color = SciFiMenuStyle.MutedColor;
                     break;
                 case HintStateWaitingRelease:
-                    _hintText.text = HintWaitingReleaseText;
+                    _hintText.text = ControlSchemeDetector.IsTouchControlsActive ? HintWaitingReleaseTouchText : HintWaitingReleaseDesktopText;
                     _hintText.color = SciFiMenuStyle.AccentGold;
                     break;
                 case HintStateReady:
@@ -491,8 +514,27 @@ namespace Game.HotUpdate
                 return _mouseHeldOverride.Value;
             }
 
-            return Mouse.current != null &&
-                   (Mouse.current.leftButton.isPressed || Mouse.current.leftButton.wasReleasedThisFrame);
+            if (Mouse.current != null &&
+                (Mouse.current.leftButton.isPressed || Mouse.current.leftButton.wasReleasedThisFrame))
+            {
+                return true;
+            }
+
+            Touchscreen touchscreen = Touchscreen.current;
+            if (touchscreen != null)
+            {
+                var touches = touchscreen.touches;
+                for (int i = 0; i < touches.Count; i++)
+                {
+                    var press = touches[i].press;
+                    if (press.isPressed || press.wasReleasedThisFrame)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
 
         private static void ClearEventSystemSelection()

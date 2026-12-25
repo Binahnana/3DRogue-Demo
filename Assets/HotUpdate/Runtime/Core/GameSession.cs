@@ -51,6 +51,7 @@ namespace Game.HotUpdate
         /// </summary>
         public void Initialize(string playerPrefabLocation)
         {
+            ControlSchemeDetector.ApplyMobileRuntimeSettings();
             if (_initCoroutine != null)
             {
                 StopCoroutine(_initCoroutine);

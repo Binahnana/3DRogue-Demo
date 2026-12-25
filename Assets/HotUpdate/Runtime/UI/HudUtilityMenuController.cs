@@ -162,6 +162,10 @@ namespace Game.HotUpdate
         {
             RefreshControlSchemeTexts();
             RefreshControlModeButtons();
+            if (_isOpen && _activeTab == TabSynergy)
+            {
+                RefreshSynergyRows();
+            }
         }
 
         private void Update()
@@ -584,6 +588,11 @@ namespace Game.HotUpdate
             UpdateSfxVolumeLabel(sfxVol);
 
             bool isMobilePlatform = ControlSchemeDetector.IsMobilePlatform;
+            if (_controlModeRowRect != null)
+            {
+                _controlModeRowRect.gameObject.SetActive(!isMobilePlatform);
+            }
+
             if (_displayModeRow != null)
             {
                 _displayModeRow.SetActive(!isMobilePlatform);
@@ -596,8 +605,8 @@ namespace Game.HotUpdate
 
             if (_controlsCardRect != null)
             {
-                _controlsCardRect.anchoredPosition = new Vector2(0f, isMobilePlatform ? -206f : -294f);
-                _controlsCardRect.sizeDelta = new Vector2(0f, isMobilePlatform ? 186f : 146f);
+                _controlsCardRect.anchoredPosition = new Vector2(0f, isMobilePlatform ? -150f : -294f);
+                _controlsCardRect.sizeDelta = new Vector2(0f, isMobilePlatform ? 220f : 146f);
             }
 
             if (_availableResolutions.Count == 0)
@@ -1172,10 +1181,14 @@ namespace Game.HotUpdate
 
             if (_synergyTipText != null)
             {
+                string scrollHint = ControlSchemeDetector.IsTouchControlsActive
+                    ? "上下滑动列表查看全部"
+                    : "滚轮或拖动右侧滚动条查看全部";
+
                 if (mythicUnlocked)
                 {
                     _synergyTipText.text =
-                        $"共 {_synergyRows.Length} 套神话觉醒（已激活 <color=#F65D6F>{evolvedCount}</color> · 可解锁 <color=#C084FC>{readyCount}</color> · 神话池已开放）  ·  滚轮或拖动右侧滚动条查看全部";
+                        $"共 {_synergyRows.Length} 套神话觉醒（已激活 <color=#F65D6F>{evolvedCount}</color> · 可解锁 <color=#C084FC>{readyCount}</color> · 神话池已开放）  ·  {scrollHint}";
                 }
                 else
                 {
@@ -1183,7 +1196,7 @@ namespace Game.HotUpdate
                     int rMin = remainTotal / 60;
                     int rSec = remainTotal % 60;
                     _synergyTipText.text =
-                        $"共 {_synergyRows.Length} 套神话觉醒（满 05:00 解锁入池，剩余 <color=#FBBF24>{rMin:00}:{rSec:00}</color> · 已齐备 <color=#C084FC>{readyCount}</color>）  ·  滚轮或拖动右侧滚动条查看全部";
+                        $"共 {_synergyRows.Length} 套神话觉醒（满 05:00 解锁入池，剩余 <color=#FBBF24>{rMin:00}:{rSec:00}</color> · 已齐备 <color=#C084FC>{readyCount}</color>）  ·  {scrollHint}";
                 }
             }
 

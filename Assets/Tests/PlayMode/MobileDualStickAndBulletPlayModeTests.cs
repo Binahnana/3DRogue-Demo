@@ -6,6 +6,7 @@ using TMPro;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 
@@ -84,6 +85,8 @@ namespace Game.Tests.PlayMode
 
             DestroyOwners<TouchControlsController>();
             DestroyOwners<WaveHudController>();
+            DestroyOwners<HudUtilityMenuController>();
+            DestroyOwners<LevelUpPanelController>();
             DestroyOwners<CrosshairCursorController>();
             DestroyOwners<PlayerHudController>();
             DestroyOwners<EventSystem>();
@@ -189,6 +192,7 @@ namespace Game.Tests.PlayMode
             offsetTargetGo.transform.position = new Vector3(0.20f, 1.0f, 4.0f);
             offsetTargetGo.GetComponent<BoxCollider>().size = new Vector3(0.20f, 2.0f, 0.40f); // X 覆盖 [0.10, 0.30]
             DummyDamageable offsetDummy = offsetTargetGo.GetComponent<DummyDamageable>();
+            Physics.SyncTransforms();
 
             bool offsetHitFired = false;
             b1.Launch(
@@ -212,13 +216,14 @@ namespace Game.Tests.PlayMode
                 pierceCount: 0,
                 hitRadius: BulletProjectile.DefaultHitRadius);
 
-            yield return null;
-            for (int i = 0; i < 20 && !offsetHitFired; i++)
+            float offsetWait = 0f;
+            while (offsetWait < 0.6f && !offsetHitFired)
             {
+                offsetWait += Time.deltaTime;
                 yield return null;
             }
 
-            Assert.IsTrue(offsetHitFired, "偏移 0.10m 的子弹应通过宽体 SphereCast 命中目标。");
+            Assert.IsTrue(offsetHitFired, $"偏移 0.10m 的子弹应通过宽体 SphereCast 命中目标（wait={offsetWait:F3}s, b1Pos={b1.transform.position}）。");
             Assert.AreEqual(1, offsetDummy.HitCount, "偏移目标应精确受伤 1 次。");
 
             // 2. 窄墙位于子弹与墙后目标之间时，不得隔墙穿模命中目标
@@ -233,6 +238,7 @@ namespace Game.Tests.PlayMode
             behindTargetGo.transform.position = new Vector3(0f, 1.0f, 4.0f);
             behindTargetGo.GetComponent<BoxCollider>().size = new Vector3(0.80f, 2.0f, 0.40f);
             DummyDamageable behindDummy = behindTargetGo.GetComponent<DummyDamageable>();
+            Physics.SyncTransforms();
 
             Collider hitCollider = null;
             b2.Launch(
@@ -256,12 +262,14 @@ namespace Game.Tests.PlayMode
                 pierceCount: 0,
                 hitRadius: BulletProjectile.DefaultHitRadius);
 
-            for (int i = 0; i < 20 && hitCollider == null; i++)
+            float wallWait = 0f;
+            while (wallWait < 0.6f && hitCollider == null)
             {
+                wallWait += Time.deltaTime;
                 yield return null;
             }
 
-            Assert.IsNotNull(hitCollider, "子弹应命中前方墙体。");
+            Assert.IsNotNull(hitCollider, $"子弹应命中前方墙体（wait={wallWait:F3}s, b2Pos={b2.transform.position}）。");
             Assert.AreEqual(wallGo, hitCollider.gameObject, "子弹应首先被窄墙阻挡。");
             Assert.AreEqual(0, behindDummy.HitCount, "窄墙后的目标绝不能受到隔墙穿模伤害。");
         }
@@ -283,22 +291,45 @@ namespace Game.Tests.PlayMode
             int initialAmmo = weapon.CurrentAmmo;
             Assert.Greater(initialAmmo, 3, "玩家初始弹药应大于 3。");
 
-            // A. 左摇杆向右推动 -> 角色沿 +X 移动
+            // A. 左摇杆向右推动 -> 角色沿 +X 移动（等待输入生效后按位置/超时判定，免疫首帧 hitch 消耗 deltaTime）
             float startX = player.transform.position.x;
             touchControls.MoveJoystick.SetSimulatedInputForTesting(new Vector2(1f, 0f), true);
-            for (int i = 0; i < 18; i++)
+            float moveElapsed = 0f;
+            int moveFrames = 0;
+            while (player.transform.position.x < startX + 0.35f && moveElapsed < 2.0f)
             {
+                if (inputHandler.MoveInput.x > 0.5f)
+                {
+                    moveElapsed += Time.deltaTime;
+                }
+                moveFrames++;
+                if (moveFrames > 500)
+                {
+                    break;
+                }
                 yield return null;
             }
+            Vector2 moveInputObserved = inputHandler.MoveInput;
+            Vector2 virtMoveObserved = inputHandler.VirtualMoveInput;
+            PlayerLocomotionStateId locoState = player.CurrentLocomotionState;
+            Vector3 velObserved = player.Velocity;
             touchControls.MoveJoystick.SetSimulatedInputForTesting(Vector2.zero, false);
             yield return null;
 
-            Assert.Greater(player.transform.position.x, startX + 0.25f, "左摇杆向右推动应使角色沿 +X 方向移动。");
+            Assert.Greater(player.transform.position.x, startX + 0.25f,
+                $"左摇杆向右推动应使角色沿 +X 方向移动（elapsed={moveElapsed:F3}s, frames={moveFrames}, loco={locoState}, virt={virtMoveObserved}, move={moveInputObserved}, vel={velObserved}, pos={player.transform.position}）。");
 
             // B. 右摇杆轻推（0.20，位于死区 0.12 与开火阈值 0.28 之间）-> 仅转向瞄准不开火
             touchControls.AimFireJoystick.SetSimulatedInputForTesting(new Vector2(0.20f, 0f), true);
-            for (int i = 0; i < 10; i++)
+            float aimElapsed = 0f;
+            int aimFrames = 0;
+            while (player.AimDirectionXZ.x <= 0.7f && aimElapsed < 1.0f && aimFrames < 300)
             {
+                if (inputHandler.HasVirtualAimInput)
+                {
+                    aimElapsed += Time.deltaTime;
+                }
+                aimFrames++;
                 yield return null;
             }
 
@@ -308,8 +339,15 @@ namespace Game.Tests.PlayMode
 
             // C. 右摇杆推满（1.0 > 0.28）-> 持续瞄准并自动射击消耗弹药
             touchControls.AimFireJoystick.SetSimulatedInputForTesting(new Vector2(1f, 0f), true);
-            for (int i = 0; i < 14; i++)
+            float fireElapsed = 0f;
+            int fireFrames = 0;
+            while (weapon.CurrentAmmo >= initialAmmo && fireElapsed < 1.0f && fireFrames < 300)
             {
+                if (inputHandler.IsVirtualFireHeld)
+                {
+                    fireElapsed += Time.deltaTime;
+                }
+                fireFrames++;
                 yield return null;
             }
 
@@ -522,6 +560,190 @@ namespace Game.Tests.PlayMode
             Assert.IsFalse(aimStick.IsPressed, "松开 pointerId=2 后右摇杆应复位。");
             Assert.IsFalse(aimStick.IsPastFireThreshold, "松开 pointerId=2 后应停止开火阈值态。");
             Assert.AreEqual(Vector2.zero, aimStick.InputVector, "松开 pointerId=2 后右摇杆输出应归零。");
+        }
+
+        [UnityTest]
+        public IEnumerator TouchMode_AllVisibleUiMenusAndHints_ContainNoDesktopKeyboardOrMousePrompts()
+        {
+            string[] forbiddenTokens =
+            {
+                "W / S",
+                "WASD",
+                "ENTER",
+                "鼠标",
+                "左键",
+                "滚轮",
+                "[ESC]",
+                "[TAB]",
+                "[SPACE]",
+                "[R]",
+                "[1]"
+            };
+
+            void AssertNoDesktopPrompts(string contextLabel, Transform root)
+            {
+                TMP_Text[] texts = root != null
+                    ? root.GetComponentsInChildren<TMP_Text>(false)
+                    : Object.FindObjectsByType<TMP_Text>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+
+                for (int i = 0; i < texts.Length; i++)
+                {
+                    TMP_Text t = texts[i];
+                    if (t == null || !t.gameObject.activeInHierarchy || string.IsNullOrEmpty(t.text))
+                    {
+                        continue;
+                    }
+
+                    // 排除仅用于模式切换的按钮名本身（“键鼠”）
+                    if (t.transform.parent != null && t.transform.parent.name == "ControlDesktopBtn")
+                    {
+                        continue;
+                    }
+
+                    string content = t.text;
+                    for (int k = 0; k < forbiddenTokens.Length; k++)
+                    {
+                        Assert.IsFalse(
+                            content.Contains(forbiddenTokens[k]),
+                            $"[{contextLabel}] 触控模式下可见文本 '{t.name}' 不应包含 PC 键鼠提示 '{forbiddenTokens[k]}'，实际内容: {content}");
+                    }
+                }
+            }
+
+            ControlSchemeDetector.SetTouchOverrideForTesting(true);
+
+            // 1. 加载主菜单场景并检查首页、觉醒图鉴与游戏设置
+            AsyncOperation loadOp = SceneManager.LoadSceneAsync("Startmenu", LoadSceneMode.Single);
+            Assert.IsNotNull(loadOp, "无法加载 Startmenu 场景。");
+            while (!loadOp.isDone)
+            {
+                yield return null;
+            }
+            yield return null;
+            yield return null;
+
+            StartMenuController startMenu = Object.FindFirstObjectByType<StartMenuController>();
+            Assert.IsNotNull(startMenu, "Startmenu 场景缺少 StartMenuController。");
+            AssertNoDesktopPrompts("主菜单首页", startMenu.transform);
+
+            GameObject leftColObj = GameObject.Find("LeftMenuColumn");
+            Assert.IsNotNull(leftColObj, "Startmenu 缺少 LeftMenuColumn。");
+            RectTransform leftColRt = leftColObj.GetComponent<RectTransform>();
+            Assert.AreEqual(new Vector2(0f, 0.5f), leftColRt.anchorMin, "SafeAreaFitter 边缘内缩模式不应破坏 LeftMenuColumn 锚点。");
+            Assert.AreEqual(new Vector2(460f, 740f), leftColRt.sizeDelta, "SafeAreaFitter 边缘内缩模式不应破坏 LeftMenuColumn 尺寸。");
+
+            GameObject footerObj = GameObject.Find("FooterHintText");
+            Assert.IsNotNull(footerObj, "Startmenu 缺少 FooterHintText。");
+            Assert.AreEqual("轻触左侧选项即可进入", footerObj.GetComponent<TMP_Text>().text, "触控模式主菜单底部提示文案错误。");
+
+            startMenu.OpenCodexModal();
+            yield return null;
+            AssertNoDesktopPrompts("主菜单觉醒图鉴", startMenu.transform);
+
+            startMenu.OpenSettingsModal();
+            yield return null;
+            AssertNoDesktopPrompts("主菜单游戏设置", startMenu.transform);
+            startMenu.CloseActiveModal();
+
+            // 2. 检查局内 WaveHud、HudUtilityMenu（构筑/合成/设置三页）与 LevelUpPanel（锁定/等待松手/就绪三态）
+            WaveHudController waveHud = WaveHudFactory.CreateOrFind();
+            yield return null;
+            AssertNoDesktopPrompts("局内波次HUD", waveHud.transform);
+            Assert.IsFalse(waveHud.IsDashStatusSlotVisible, "触控模式下 PC 冲刺冷却槽应隐藏。");
+
+            HudUtilityMenuController utilityMenu = HudUtilityMenuFactory.CreateOrFind();
+            GameObject menuOverlay = GameObject.Find("HudUtilityMenuOverlay");
+            Assert.IsNotNull(menuOverlay, "缺少 HudUtilityMenuOverlay。");
+
+            utilityMenu.OpenMenu(HudUtilityMenuController.TabBuild);
+            yield return null;
+            AssertNoDesktopPrompts("局内构筑页", utilityMenu.transform);
+            AssertNoDesktopPrompts("局内构筑弹窗", menuOverlay.transform);
+
+            utilityMenu.SwitchTab(HudUtilityMenuController.TabSynergy);
+            yield return null;
+            AssertNoDesktopPrompts("局内合成说明弹窗", menuOverlay.transform);
+            TMP_Text synergyTip = menuOverlay.GetComponentInChildren<TMP_Text>(false);
+            bool foundSwipeHint = false;
+            bool foundCloseNoEsc = false;
+            foreach (TMP_Text t in menuOverlay.GetComponentsInChildren<TMP_Text>(false))
+            {
+                if (t.name == "SynergyTip" && t.text.Contains("上下滑动列表查看全部"))
+                {
+                    foundSwipeHint = true;
+                }
+                if (t.transform.parent != null && t.transform.parent.name == "CloseBtn" && t.text == "关闭")
+                {
+                    foundCloseNoEsc = true;
+                }
+            }
+            Assert.IsTrue(foundSwipeHint, "触控模式合成说明页应显示“上下滑动列表查看全部”。");
+            Assert.IsTrue(foundCloseNoEsc, "触控模式关闭按钮应显示“关闭”。");
+
+            utilityMenu.SwitchTab(HudUtilityMenuController.TabSettings);
+            yield return null;
+            AssertNoDesktopPrompts("局内设置弹窗", menuOverlay.transform);
+            utilityMenu.CloseMenu();
+
+            LevelUpPanelController levelUpPanel = LevelUpPanelFactory.CreateOrFind();
+            var allUpgrades = DefaultUpgradeTable.All;
+            var choices = new UpgradeDefinition[3];
+            int count = 0;
+            for (int i = 0; i < allUpgrades.Count && count < 3; i++)
+            {
+                if (allUpgrades[i] != null && !allUpgrades[i].IsEvolution)
+                {
+                    choices[count++] = allUpgrades[i];
+                }
+            }
+
+            levelUpPanel.SetMouseHeldOverrideForTesting(true);
+            levelUpPanel.Show(choices, count, 2, 1, 1, new[] { 0, 0, 0 }, rerollCharges: 3);
+            yield return null;
+            // 锁定态
+            AssertNoDesktopPrompts("升级面板锁定态", levelUpPanel.transform);
+
+            // 等待过入场锁进入等待松手态
+            float waitElapsed = 0f;
+            while (waitElapsed < 0.45f)
+            {
+                waitElapsed += Time.unscaledDeltaTime;
+                yield return null;
+            }
+            AssertNoDesktopPrompts("升级面板等待松手态", levelUpPanel.transform);
+            bool foundFingerRelease = false;
+            foreach (TMP_Text t in levelUpPanel.GetComponentsInChildren<TMP_Text>(false))
+            {
+                if (t.name == "HintText" && t.text.Contains("松开手指后即可选择"))
+                {
+                    foundFingerRelease = true;
+                }
+            }
+            Assert.IsTrue(foundFingerRelease, "触控模式等待松手提示应为“松开手指后即可选择”。");
+
+            // 松手进入就绪态
+            levelUpPanel.SetMouseHeldOverrideForTesting(false);
+            yield return null;
+            yield return null;
+            AssertNoDesktopPrompts("升级面板就绪态", levelUpPanel.transform);
+            bool foundRerollClean = false;
+            foreach (TMP_Text t in levelUpPanel.GetComponentsInChildren<TMP_Text>(false))
+            {
+                if (t.transform.parent != null && t.transform.parent.name == "RerollBtn" && t.text.Contains("刷新选项") && !t.text.Contains("[R]"))
+                {
+                    foundRerollClean = true;
+                }
+            }
+            Assert.IsTrue(foundRerollClean, "触控模式刷新按钮应显示不含 [R] 的“刷新选项”。");
+
+            // 3. 切回桌面模式 -> 验证桌面提示完好恢复
+            ControlSchemeDetector.SetTouchOverrideForTesting(null);
+            yield return null;
+            yield return null;
+            Assert.AreEqual("W / S 或 鼠标选择  ·  ENTER 确认", footerObj.GetComponent<TMP_Text>().text, "切回桌面模式后主菜单底部提示应恢复桌面文案。");
+            Assert.IsTrue(waveHud.IsDashStatusSlotVisible, "切回桌面模式后 PC 冲刺冷却槽应恢复显示。");
+            levelUpPanel.SetMouseHeldOverrideForTesting(null);
+            levelUpPanel.Hide();
         }
     }
 }

@@ -45,6 +45,27 @@ namespace Game.HotUpdate
         public static bool IsMobilePlatform => Application.isMobilePlatform;
 
         /// <summary>
+        /// 幂等应用移动端运行环境推荐设置（60 FPS 与防息屏）；桌面端空操作。
+        /// </summary>
+        public static void ApplyMobileRuntimeSettings()
+        {
+            if (!Application.isMobilePlatform)
+            {
+                return;
+            }
+
+            if (Application.targetFrameRate != 60)
+            {
+                Application.targetFrameRate = 60;
+            }
+
+            if (Screen.sleepTimeout != SleepTimeout.NeverSleep)
+            {
+                Screen.sleepTimeout = SleepTimeout.NeverSleep;
+            }
+        }
+
+        /// <summary>
         /// 玩家选择的操作方式偏好（0=自动，1=触控摇杆，2=键鼠），持久化保存于 PlayerPrefs。
         /// </summary>
         public static int Preference

@@ -21,6 +21,7 @@ namespace Game.HotUpdate
         /// </summary>
         public static void StartGame()
         {
+            ControlSchemeDetector.ApplyMobileRuntimeSettings();
             Debug.Log("[HotUpdate] 热更新代码启动成功！准备加载主菜单场景...");
 
             var existing = HotUpdateBootstrap.Instance;

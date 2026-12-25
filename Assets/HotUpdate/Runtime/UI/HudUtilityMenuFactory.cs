@@ -41,14 +41,17 @@ namespace Game.HotUpdate
             topBarCanvas.sortingOrder = TopBarSortingOrder;
             topBarGo.AddComponent<GraphicRaycaster>();
 
+            bool isTouch = ControlSchemeDetector.IsTouchControlsActive;
+            SafeAreaFitter.Attach(topBarGo, edgeInsetMode: true);
+
             HudUtilityMenuController controller = topBarGo.AddComponent<HudUtilityMenuController>();
 
-            Button synergyQuickBtn = CreateButton("SynergyQuickBtn", topBarGo.transform, font, "构筑/合成 [TAB]", 17f, SciFiMenuStyle.TitleColor, out _);
+            Button synergyQuickBtn = CreateButton("SynergyQuickBtn", topBarGo.transform, font, isTouch ? "构筑 / 合成" : "构筑/合成 [TAB]", 17f, SciFiMenuStyle.TitleColor, out _);
             SetAnchoredRect(synergyQuickBtn.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(178f, 44f));
             synergyQuickBtn.onClick.AddListener(() => controller.OpenMenu(HudUtilityMenuController.TabBuild));
             TMP_Text synergyQuickLabel = synergyQuickBtn.GetComponentInChildren<TMP_Text>(true);
 
-            Button settingsQuickBtn = CreateButton("SettingsQuickBtn", topBarGo.transform, font, "设置 [ESC]", 17f, SciFiMenuStyle.LabelColor, out _);
+            Button settingsQuickBtn = CreateButton("SettingsQuickBtn", topBarGo.transform, font, isTouch ? "设置" : "设置 [ESC]", 17f, SciFiMenuStyle.LabelColor, out _);
             SetAnchoredRect(settingsQuickBtn.GetComponent<RectTransform>(), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(154f, 44f));
             settingsQuickBtn.onClick.AddListener(() => controller.OpenMenu(HudUtilityMenuController.TabSettings));
             TMP_Text settingsQuickLabel = settingsQuickBtn.GetComponentInChildren<TMP_Text>(true);
@@ -101,7 +104,7 @@ namespace Game.HotUpdate
             SetAnchoredRect(settingsTabBtn.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(376f, 0f), new Vector2(176f, 48f));
             settingsTabBtn.onClick.AddListener(() => controller.SwitchTab(HudUtilityMenuController.TabSettings));
 
-            Button closeBtn = CreateButton("CloseBtn", tabBarGo.transform, font, "关闭 [ESC]", 19f, SciFiMenuStyle.LabelColor, out _);
+            Button closeBtn = CreateButton("CloseBtn", tabBarGo.transform, font, isTouch ? "关闭" : "关闭 [ESC]", 19f, SciFiMenuStyle.LabelColor, out _);
             SetAnchoredRect(closeBtn.GetComponent<RectTransform>(), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(146f, 44f));
             closeBtn.onClick.AddListener(controller.CloseMenu);
             TMP_Text closeBtnLabel = closeBtn.GetComponentInChildren<TMP_Text>(true);
@@ -614,11 +617,14 @@ namespace Game.HotUpdate
             TMP_Text ctrlTitle = CreateText("CtrlTitle", ctrlCard.transform, font, "操作说明", 23f, FontStyles.Bold, SciFiMenuStyle.TitleColor, TextAlignmentOptions.MidlineLeft);
             SetAnchoredRect(ctrlTitle.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(-52f, 28f));
 
+            string initialCtrlBody = ControlSchemeDetector.IsTouchControlsActive
+                ? "左摇杆     ：移动走位（自由落指，多点触控独立响应）\n右摇杆     ：轻推仅转向瞄准 · 推过阈值自动连续射击\n冲刺按钮   ：位于右摇杆左侧（无敌穿怪脱困）\n换弹按钮   ：位于右摇杆左上方 · 右上角打开构筑与设置"
+                : "WASD       ：移动走位              鼠标左键：瞄准并射击\nSpace/Shift：战术冲刺（无敌穿怪脱困）\nR          ：主动换弹/刷新选卡      1 / 2 / 3：升级快速选卡\nTAB        ：当前构筑/合成          ESC：游戏设置（均自动暂停）";
             ctrlBody = CreateText(
                 "CtrlBody",
                 ctrlCard.transform,
                 font,
-                "WASD       ：移动走位              鼠标左键：瞄准并射击\nSpace/Shift：战术冲刺（无敌穿怪脱困）\nR          ：主动换弹/刷新选卡      1 / 2 / 3：升级快速选卡\nTAB        ：当前构筑/合成          ESC：游戏设置（均自动暂停）",
+                initialCtrlBody,
                 17.5f,
                 FontStyles.Normal,
                 SciFiMenuStyle.BodyColor,

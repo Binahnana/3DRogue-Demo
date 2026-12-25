@@ -168,6 +168,7 @@ namespace Game.HotUpdate
 
         private void Awake()
         {
+            SafeAreaFitter.Attach(gameObject, edgeInsetMode: false);
             CaptureAmmoPanelLayoutIfNeeded();
             EnsureShieldOverlayImage();
             DisableAllRaycastTargets();

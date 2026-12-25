@@ -73,6 +73,7 @@ namespace Game.HotUpdate
             GameObject overlayGo = new GameObject("WaveHudOverlay", typeof(RectTransform));
             overlayGo.transform.SetParent(rootCanvas.transform, false);
             StretchFull(overlayGo.GetComponent<RectTransform>());
+            SafeAreaFitter.Attach(overlayGo, edgeInsetMode: false);
 
             Canvas overlayCanvas = overlayGo.AddComponent<Canvas>();
             overlayCanvas.overrideSorting = true;
@@ -362,9 +363,16 @@ namespace Game.HotUpdate
             out CanvasGroup onboardingHintGroup,
             out TMP_Text hintText)
         {
+            bool isTouch = ControlSchemeDetector.IsTouchControlsActive;
             onboardingHintRoot = new GameObject("OnboardingHintRoot", typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
             onboardingHintRoot.transform.SetParent(parent, false);
-            SetAnchoredRect(onboardingHintRoot.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 24f), new Vector2(960f, 44f));
+            SetAnchoredRect(
+                onboardingHintRoot.GetComponent<RectTransform>(),
+                new Vector2(0.5f, 0f),
+                new Vector2(0.5f, 0f),
+                new Vector2(0.5f, 0f),
+                new Vector2(0f, isTouch ? 26f : 24f),
+                new Vector2(isTouch ? 740f : 960f, 44f));
 
             Image bg = onboardingHintRoot.GetComponent<Image>();
             bg.sprite = SciFiMenuStyle.CardSprite;
@@ -381,7 +389,9 @@ namespace Game.HotUpdate
                 "HintText",
                 onboardingHintRoot.transform,
                 font,
-                "WASD 移动  ·  Space/Shift 冲刺  ·  鼠标左键 射击  ·  R 换弹  ·  TAB 构筑  ·  ESC 设置",
+                isTouch
+                    ? "左摇杆 移动走位  ·  右摇杆 瞄准并自动射击  ·  右侧按钮 冲刺 / 换弹  ·  右上角 构筑与设置"
+                    : "WASD 移动  ·  Space/Shift 冲刺  ·  鼠标左键 射击  ·  R 换弹  ·  TAB 构筑  ·  ESC 设置",
                 17f,
                 FontStyles.Normal,
                 SciFiMenuStyle.BodyColor,
@@ -396,6 +406,7 @@ namespace Game.HotUpdate
             out TMP_Text dashStatusText,
             out Image dashFillImage)
         {
+            bool isTouch = ControlSchemeDetector.IsTouchControlsActive;
             slotGo = new GameObject("DashStatusSlot", typeof(RectTransform), typeof(Image));
             slotGo.transform.SetParent(parent, false);
             SetAnchoredRect(slotGo.GetComponent<RectTransform>(), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(26f, 24f), new Vector2(210f, 44f));
@@ -410,12 +421,13 @@ namespace Game.HotUpdate
                 "DashStatusText",
                 slotGo.transform,
                 font,
-                "冲刺 [SPACE] 就绪",
+                isTouch ? "冲刺 就绪" : "冲刺 [SPACE] 就绪",
                 15f,
                 FontStyles.Bold,
                 SciFiMenuStyle.TitleColor,
                 TextAlignmentOptions.Center);
             SetAnchoredRect(dashStatusText.rectTransform, new Vector2(0f, 0.28f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -2f), new Vector2(-16f, 0f));
+            slotGo.SetActive(!isTouch);
 
             GameObject trackGo = new GameObject("DashProgressTrack", typeof(RectTransform), typeof(Image));
             trackGo.transform.SetParent(slotGo.transform, false);

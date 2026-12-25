@@ -24,6 +24,8 @@ namespace Game.HotUpdate
         private const string ResolutionWidthPrefsKey = "GameSettings.ResolutionWidth";
         private const string ResolutionHeightPrefsKey = "GameSettings.ResolutionHeight";
         private const string FullscreenPrefsKey = "GameSettings.Fullscreen";
+        private const string DesktopFooterHintText = "W / S 或 鼠标选择  ·  ENTER 确认";
+        private const string TouchFooterHintText = "轻触左侧选项即可进入";
         private const int EmberCount = 24;
         private const float BaseBgScale = 1.045f;
         private const float ParallaxMaxX = 14f;
@@ -61,6 +63,7 @@ namespace Game.HotUpdate
         [SerializeField] private RectTransform _subModalHost;
         [SerializeField] private CanvasGroup _fadeOverlayGroup;
         [SerializeField] private TMP_Text _loadingHintText;
+        [SerializeField] private TMP_Text _footerHintText;
 
         [Header("音频")]
         [SerializeField] private AudioSource _bgmSource;
@@ -83,6 +86,7 @@ namespace Game.HotUpdate
 
         // 懒创建的弹窗引用
         private GameObject _codexModalRoot;
+        private TMP_Text _codexCloseBtnText;
         private int _codexEvolutionEntryCount;
         private GameObject _settingsModalRoot;
         private Slider _settingsVolumeSlider;
@@ -94,6 +98,7 @@ namespace Game.HotUpdate
         private TMP_Text _resolutionValueText;
         private Button _applyResolutionBtn;
         private Image _applyResolutionBtnBg;
+        private GameObject _settingsControlModeRow;
         private GameObject _settingsDisplayModeRow;
         private GameObject _settingsResolutionRow;
         private Image _controlAutoBtnBg;
@@ -132,6 +137,7 @@ namespace Game.HotUpdate
 
         private void Awake()
         {
+            ControlSchemeDetector.ApplyMobileRuntimeSettings();
             Time.timeScale = 1f;
             CrosshairCursorController.RestoreDefaultSystemCursor();
 
@@ -139,6 +145,10 @@ namespace Game.HotUpdate
             AudioListener.volume = Mathf.Clamp01(savedVolume);
             BuildAvailableResolutions();
             ApplySavedDisplaySettings();
+
+            ResolveFooterHintFallback();
+            AttachSafeAreaFitters();
+            RefreshControlSchemeTexts();
 
             ApplyProceduralVisualAssets();
             InitializeMenuItems();
@@ -164,9 +174,74 @@ namespace Game.HotUpdate
 
         private void OnEnable()
         {
+            ControlSchemeDetector.OnTouchControlsModeChanged += HandleTouchControlsModeChanged;
+            ResolveFooterHintFallback();
+            RefreshControlSchemeTexts();
+
             if (Application.isPlaying)
             {
                 CrosshairCursorController.RestoreDefaultSystemCursor();
+            }
+        }
+
+        private void OnDisable()
+        {
+            ControlSchemeDetector.OnTouchControlsModeChanged -= HandleTouchControlsModeChanged;
+        }
+
+        private void HandleTouchControlsModeChanged(bool isTouchActive)
+        {
+            RefreshControlSchemeTexts();
+            RefreshControlModeControls();
+        }
+
+        private void ResolveFooterHintFallback()
+        {
+            if (_footerHintText != null)
+            {
+                return;
+            }
+
+            TMP_Text[] texts = GetComponentsInChildren<TMP_Text>(true);
+            for (int i = 0; i < texts.Length; i++)
+            {
+                if (texts[i] != null && texts[i].name == "FooterHintText")
+                {
+                    _footerHintText = texts[i];
+                    return;
+                }
+            }
+        }
+
+        private void AttachSafeAreaFitters()
+        {
+            if (_menuColumnGroup != null)
+            {
+                SafeAreaFitter.Attach(_menuColumnGroup.gameObject, edgeInsetMode: true);
+            }
+
+            Transform[] transforms = GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < transforms.Length; i++)
+            {
+                if (transforms[i] != null && transforms[i].name == "CornerMeta")
+                {
+                    SafeAreaFitter.Attach(transforms[i].gameObject, edgeInsetMode: true);
+                    break;
+                }
+            }
+        }
+
+        private void RefreshControlSchemeTexts()
+        {
+            bool isTouch = ControlSchemeDetector.IsTouchControlsActive;
+            if (_footerHintText != null)
+            {
+                _footerHintText.text = isTouch ? TouchFooterHintText : DesktopFooterHintText;
+            }
+
+            if (_codexCloseBtnText != null)
+            {
+                _codexCloseBtnText.text = isTouch ? "关闭" : "关闭 [ESC]";
             }
         }
 
@@ -202,6 +277,7 @@ namespace Game.HotUpdate
 
         private void OnDestroy()
         {
+            ControlSchemeDetector.OnTouchControlsModeChanged -= HandleTouchControlsModeChanged;
             if (_transitionCoroutine != null)
             {
                 StopCoroutine(_transitionCoroutine);
@@ -321,6 +397,7 @@ namespace Game.HotUpdate
             }
 
             EnsureCodexModalCreated();
+            RefreshControlSchemeTexts();
             if (_codexModalRoot != null)
             {
                 _codexModalRoot.SetActive(true);
@@ -839,9 +916,11 @@ namespace Game.HotUpdate
             TMP_Text title = CreateText("TitleText", modalGo.transform, font, "觉醒图鉴", 36f, FontStyles.Bold, SciFiMenuStyle.TitleColor, TextAlignmentOptions.MidlineLeft);
             SetAnchoredRect(title.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(-64f, 48f));
 
-            Button closeBtn = CreateButton("CloseBtn", modalGo.transform, font, "关闭 [ESC]", 19f, SciFiMenuStyle.LabelColor, out _);
+            string closeLabel = ControlSchemeDetector.IsTouchControlsActive ? "关闭" : "关闭 [ESC]";
+            Button closeBtn = CreateButton("CloseBtn", modalGo.transform, font, closeLabel, 19f, SciFiMenuStyle.LabelColor, out _);
             SetAnchoredRect(closeBtn.GetComponent<RectTransform>(), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-32f, -26f), new Vector2(156f, 44f));
             closeBtn.onClick.AddListener(CloseActiveModal);
+            _codexCloseBtnText = closeBtn.GetComponentInChildren<TMP_Text>(true);
 
             CreateBar("HeaderDivider", modalGo.transform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -84f), new Vector2(-64f, 1.5f), new Color(0.482f, 0.914f, 0.969f, 0.25f));
 
@@ -1032,22 +1111,22 @@ namespace Game.HotUpdate
             SetAnchoredRect(_settingsSfxVolumeValueText.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(96f, 40f));
 
             // 操作方式行（自动 / 触控摇杆 / 键鼠）
-            GameObject controlModeRow = new GameObject("ControlModeRow", typeof(RectTransform));
-            controlModeRow.transform.SetParent(modalGo.transform, false);
-            SetAnchoredRect(controlModeRow.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -220f), new Vector2(-96f, 46f));
+            _settingsControlModeRow = new GameObject("ControlModeRow", typeof(RectTransform));
+            _settingsControlModeRow.transform.SetParent(modalGo.transform, false);
+            SetAnchoredRect(_settingsControlModeRow.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -220f), new Vector2(-96f, 46f));
 
-            TMP_Text ctrlModeLabel = CreateText("ControlModeLabel", controlModeRow.transform, font, "操作方式", 24f, FontStyles.Normal, SciFiMenuStyle.LabelColor, TextAlignmentOptions.MidlineLeft);
+            TMP_Text ctrlModeLabel = CreateText("ControlModeLabel", _settingsControlModeRow.transform, font, "操作方式", 24f, FontStyles.Normal, SciFiMenuStyle.LabelColor, TextAlignmentOptions.MidlineLeft);
             SetAnchoredRect(ctrlModeLabel.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(180f, 38f));
 
-            Button ctrlAutoBtn = CreateButton("ControlAutoBtn", controlModeRow.transform, font, "自动", 21f, SciFiMenuStyle.TitleColor, out _controlAutoBtnBg);
+            Button ctrlAutoBtn = CreateButton("ControlAutoBtn", _settingsControlModeRow.transform, font, "自动", 21f, SciFiMenuStyle.TitleColor, out _controlAutoBtnBg);
             SetAnchoredRect(ctrlAutoBtn.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(190f, 0f), new Vector2(138f, 44f));
             ctrlAutoBtn.onClick.AddListener(() => SetControlModePreference(ControlSchemeDetector.ModeAuto));
 
-            Button ctrlTouchBtn = CreateButton("ControlTouchBtn", controlModeRow.transform, font, "触控摇杆", 21f, SciFiMenuStyle.TitleColor, out _controlTouchBtnBg);
+            Button ctrlTouchBtn = CreateButton("ControlTouchBtn", _settingsControlModeRow.transform, font, "触控摇杆", 21f, SciFiMenuStyle.TitleColor, out _controlTouchBtnBg);
             SetAnchoredRect(ctrlTouchBtn.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(344f, 0f), new Vector2(158f, 44f));
             ctrlTouchBtn.onClick.AddListener(() => SetControlModePreference(ControlSchemeDetector.ModeTouch));
 
-            Button ctrlDesktopBtn = CreateButton("ControlDesktopBtn", controlModeRow.transform, font, "键鼠", 21f, SciFiMenuStyle.TitleColor, out _controlDesktopBtnBg);
+            Button ctrlDesktopBtn = CreateButton("ControlDesktopBtn", _settingsControlModeRow.transform, font, "键鼠", 21f, SciFiMenuStyle.TitleColor, out _controlDesktopBtnBg);
             SetAnchoredRect(ctrlDesktopBtn.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(518f, 0f), new Vector2(138f, 44f));
             ctrlDesktopBtn.onClick.AddListener(() => SetControlModePreference(ControlSchemeDetector.ModeDesktop));
 
@@ -1360,6 +1439,11 @@ namespace Game.HotUpdate
             }
 
             bool isMobilePlatform = ControlSchemeDetector.IsMobilePlatform;
+            if (_settingsControlModeRow != null)
+            {
+                _settingsControlModeRow.SetActive(!isMobilePlatform);
+            }
+
             if (_settingsDisplayModeRow != null)
             {
                 _settingsDisplayModeRow.SetActive(!isMobilePlatform);
@@ -1372,8 +1456,8 @@ namespace Game.HotUpdate
 
             if (_settingsControlsCardRect != null)
             {
-                _settingsControlsCardRect.anchoredPosition = new Vector2(0f, isMobilePlatform ? -286f : -396f);
-                _settingsControlsCardRect.sizeDelta = new Vector2(-96f, isMobilePlatform ? 240f : 186f);
+                _settingsControlsCardRect.anchoredPosition = new Vector2(0f, isMobilePlatform ? -228f : -396f);
+                _settingsControlsCardRect.sizeDelta = new Vector2(-96f, isMobilePlatform ? 250f : 186f);
             }
 
             if (_availableResolutions.Count == 0)
