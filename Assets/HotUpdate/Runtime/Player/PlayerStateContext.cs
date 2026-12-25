@@ -15,6 +15,9 @@ namespace Game.HotUpdate
         private const float EliteSoftRadius = 0.80f;
         private const float BossSoftRadius = 1.35f;
         private const float MaxCrowdDragRatio = 0.30f;
+        private const float StickAimMinDistance = 4.5f;
+        private const float StickAimMaxDistance = 9.5f;
+        private const float StickAimHoldDurationAfterRelease = 0.38f;
 
         private readonly PlayerController _owner;
         private readonly Collider[] _crowdOverlapBuffer = new Collider[24];
@@ -26,6 +29,7 @@ namespace Game.HotUpdate
         private Vector3 _dashDirectionXZ = Vector3.forward;
         private float _escapeGraceRemaining;
         private float _escapeSpeedBoostRemaining;
+        private float _stickAimHoldTimer;
 
         /// <summary>玩家根节点变换。</summary>
         public Transform Transform { get; }
@@ -200,12 +204,62 @@ namespace Game.HotUpdate
         }
 
         /// <summary>
-        /// 更新鼠标瞄准世界点与角色朝向。
+        /// 更新瞄准世界点与角色朝向（兼容桌面鼠标射线与移动端右摇杆方向瞄准）。
         /// </summary>
         public void UpdateAim(float dt)
         {
+            if (InputHandler == null)
+            {
+                return;
+            }
+
+            if (InputHandler.HasVirtualAimInput)
+            {
+                Vector3 stickDir = ComputeWorldMoveDirection(InputHandler.VirtualAimInput);
+                if (stickDir.sqrMagnitude > MoveInputThresholdSqr)
+                {
+                    AimDirectionXZ = stickDir.normalized;
+                    float mag = Mathf.Clamp01(InputHandler.VirtualAimInput.magnitude);
+                    float projDist = Mathf.Lerp(StickAimMinDistance, StickAimMaxDistance, mag);
+                    AimWorldPoint = new Vector3(
+                        Transform.position.x + AimDirectionXZ.x * projDist,
+                        Transform.position.y + _owner.AimPlaneHeightOffset,
+                        Transform.position.z + AimDirectionXZ.z * projDist);
+
+                    Quaternion stickRotation = Quaternion.LookRotation(AimDirectionXZ, Vector3.up);
+                    Transform.rotation = Quaternion.RotateTowards(Transform.rotation, stickRotation, _owner.TurnSpeed * dt);
+                    _stickAimHoldTimer = StickAimHoldDurationAfterRelease;
+                }
+
+                return;
+            }
+
+            if (InputHandler.IsUsingStickAim || ControlSchemeDetector.IsTouchControlsActive)
+            {
+                if (_stickAimHoldTimer > 0f)
+                {
+                    _stickAimHoldTimer = Mathf.Max(0f, _stickAimHoldTimer - dt);
+                }
+                else if (HasMoveInput)
+                {
+                    Vector3 moveDir = ComputeWorldMoveDirection(MoveInput);
+                    if (moveDir.sqrMagnitude > MoveInputThresholdSqr)
+                    {
+                        AimDirectionXZ = moveDir.normalized;
+                        Quaternion moveRotation = Quaternion.LookRotation(AimDirectionXZ, Vector3.up);
+                        Transform.rotation = Quaternion.RotateTowards(Transform.rotation, moveRotation, _owner.TurnSpeed * dt);
+                    }
+                }
+
+                AimWorldPoint = new Vector3(
+                    Transform.position.x + AimDirectionXZ.x * StickAimMinDistance,
+                    Transform.position.y + _owner.AimPlaneHeightOffset,
+                    Transform.position.z + AimDirectionXZ.z * StickAimMinDistance);
+                return;
+            }
+
             Camera cam = Camera != null ? Camera : Camera.main;
-            if (cam == null || InputHandler == null)
+            if (cam == null)
             {
                 return;
             }

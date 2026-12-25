@@ -119,12 +119,14 @@ namespace Game.HotUpdate
                 overlayGo.transform,
                 font,
                 out GameObject onboardingHintRoot,
-                out CanvasGroup onboardingHintGroup);
+                out CanvasGroup onboardingHintGroup,
+                out TMP_Text onboardingHintText);
 
             // 5. 左下角战术冲刺冷却槽 (210 x 44)
             BuildDashStatusSlot(
                 overlayGo.transform,
                 font,
+                out GameObject dashSlotRoot,
                 out TMP_Text dashStatusText,
                 out Image dashFillImage);
 
@@ -150,7 +152,9 @@ namespace Game.HotUpdate
                 countdownText,
                 countdownBg,
                 dashStatusText,
-                dashFillImage);
+                dashFillImage,
+                dashSlotRoot,
+                onboardingHintText);
 
             return controller;
         }
@@ -355,7 +359,8 @@ namespace Game.HotUpdate
             Transform parent,
             TMP_FontAsset font,
             out GameObject onboardingHintRoot,
-            out CanvasGroup onboardingHintGroup)
+            out CanvasGroup onboardingHintGroup,
+            out TMP_Text hintText)
         {
             onboardingHintRoot = new GameObject("OnboardingHintRoot", typeof(RectTransform), typeof(Image), typeof(CanvasGroup));
             onboardingHintRoot.transform.SetParent(parent, false);
@@ -372,7 +377,7 @@ namespace Game.HotUpdate
             onboardingHintGroup.interactable = false;
             onboardingHintGroup.blocksRaycasts = false;
 
-            TMP_Text hintText = CreateText(
+            hintText = CreateText(
                 "HintText",
                 onboardingHintRoot.transform,
                 font,
@@ -387,10 +392,11 @@ namespace Game.HotUpdate
         private static void BuildDashStatusSlot(
             Transform parent,
             TMP_FontAsset font,
+            out GameObject slotGo,
             out TMP_Text dashStatusText,
             out Image dashFillImage)
         {
-            GameObject slotGo = new GameObject("DashStatusSlot", typeof(RectTransform), typeof(Image));
+            slotGo = new GameObject("DashStatusSlot", typeof(RectTransform), typeof(Image));
             slotGo.transform.SetParent(parent, false);
             SetAnchoredRect(slotGo.GetComponent<RectTransform>(), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(26f, 24f), new Vector2(210f, 44f));
 

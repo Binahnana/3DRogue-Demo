@@ -171,10 +171,10 @@ namespace Game.HotUpdate
             PlayerPrefs.Save();
         }
 
-        /// <summary>启动时恢复上次保存的显示设置（编辑器内跳过自动切分辨率）。</summary>
+        /// <summary>启动时恢复上次保存的显示设置（编辑器与移动平台跳过自动切分辨率）。</summary>
         public static void ApplySavedDisplaySettingsOnBoot()
         {
-            if (Application.isEditor)
+            if (Application.isEditor || Application.isMobilePlatform)
             {
                 return;
             }

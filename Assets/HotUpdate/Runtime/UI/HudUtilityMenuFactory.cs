@@ -46,10 +46,12 @@ namespace Game.HotUpdate
             Button synergyQuickBtn = CreateButton("SynergyQuickBtn", topBarGo.transform, font, "构筑/合成 [TAB]", 17f, SciFiMenuStyle.TitleColor, out _);
             SetAnchoredRect(synergyQuickBtn.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(178f, 44f));
             synergyQuickBtn.onClick.AddListener(() => controller.OpenMenu(HudUtilityMenuController.TabBuild));
+            TMP_Text synergyQuickLabel = synergyQuickBtn.GetComponentInChildren<TMP_Text>(true);
 
             Button settingsQuickBtn = CreateButton("SettingsQuickBtn", topBarGo.transform, font, "设置 [ESC]", 17f, SciFiMenuStyle.LabelColor, out _);
             SetAnchoredRect(settingsQuickBtn.GetComponent<RectTransform>(), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(154f, 44f));
             settingsQuickBtn.onClick.AddListener(() => controller.OpenMenu(HudUtilityMenuController.TabSettings));
+            TMP_Text settingsQuickLabel = settingsQuickBtn.GetComponentInChildren<TMP_Text>(true);
 
             // 2. 全屏弹窗菜单（独立子 Canvas，sortingOrder=60，默认禁用）
             GameObject menuGo = new GameObject("HudUtilityMenuOverlay", typeof(RectTransform));
@@ -102,6 +104,7 @@ namespace Game.HotUpdate
             Button closeBtn = CreateButton("CloseBtn", tabBarGo.transform, font, "关闭 [ESC]", 19f, SciFiMenuStyle.LabelColor, out _);
             SetAnchoredRect(closeBtn.GetComponent<RectTransform>(), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(146f, 44f));
             closeBtn.onClick.AddListener(controller.CloseMenu);
+            TMP_Text closeBtnLabel = closeBtn.GetComponentInChildren<TMP_Text>(true);
 
             // 分隔线
             CreateBar("HeaderDivider", modalGo.transform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -90f), new Vector2(-64f, 1.5f), new Color(0.482f, 0.914f, 0.969f, 0.25f));
@@ -133,10 +136,18 @@ namespace Game.HotUpdate
                 out TMP_Text volumeValueText,
                 out Slider sfxVolumeSlider,
                 out TMP_Text sfxVolumeValueText,
+                out GameObject displayModeRow,
                 out Image fullscreenBtnBg,
                 out Image windowedBtnBg,
+                out GameObject resolutionRow,
                 out TMP_Text resolutionValueText,
-                out Image applyResolutionBtnBg);
+                out Image applyResolutionBtnBg,
+                out RectTransform controlModeRowRect,
+                out Image controlAutoBtnBg,
+                out Image controlTouchBtnBg,
+                out Image controlDesktopBtnBg,
+                out RectTransform controlsCardRect,
+                out TMP_Text controlsBodyText);
 
             controller.InitializeViews(
                 menuCanvas,
@@ -163,7 +174,18 @@ namespace Game.HotUpdate
                 fullscreenBtnBg,
                 windowedBtnBg,
                 resolutionValueText,
-                applyResolutionBtnBg);
+                applyResolutionBtnBg,
+                synergyQuickLabel,
+                settingsQuickLabel,
+                closeBtnLabel,
+                displayModeRow,
+                resolutionRow,
+                controlModeRowRect,
+                controlAutoBtnBg,
+                controlTouchBtnBg,
+                controlDesktopBtnBg,
+                controlsCardRect,
+                controlsBodyText);
 
             return controller;
         }
@@ -454,84 +476,113 @@ namespace Game.HotUpdate
             out TMP_Text volumeValueText,
             out Slider sfxVolumeSlider,
             out TMP_Text sfxVolumeValueText,
+            out GameObject displayRow,
             out Image fullscreenBtnBg,
             out Image windowedBtnBg,
+            out GameObject resRow,
             out TMP_Text resolutionValueText,
-            out Image applyResolutionBtnBg)
+            out Image applyResolutionBtnBg,
+            out RectTransform controlModeRowRect,
+            out Image controlAutoBtnBg,
+            out Image controlTouchBtnBg,
+            out Image controlDesktopBtnBg,
+            out RectTransform ctrlCardRect,
+            out TMP_Text ctrlBody)
         {
             GameObject root = new GameObject("SettingsTabRoot", typeof(RectTransform));
             root.transform.SetParent(modalParent, false);
             RectTransform rt = root.GetComponent<RectTransform>();
             rt.anchorMin = Vector2.zero;
             rt.anchorMax = Vector2.one;
-            rt.offsetMin = new Vector2(48f, 36f);
+            rt.offsetMin = new Vector2(48f, 28f);
             rt.offsetMax = new Vector2(-48f, -112f);
 
             // 音频与显示设置标题
-            TMP_Text audioTitle = CreateText("AudioTitle", root.transform, font, "音频与显示设置", 32f, FontStyles.Bold, SciFiMenuStyle.TitleColor, TextAlignmentOptions.MidlineLeft);
-            SetAnchoredRect(audioTitle.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -4f), new Vector2(0f, 40f));
+            TMP_Text audioTitle = CreateText("AudioTitle", root.transform, font, "音频与操作设置", 32f, FontStyles.Bold, SciFiMenuStyle.TitleColor, TextAlignmentOptions.MidlineLeft);
+            SetAnchoredRect(audioTitle.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -4f), new Vector2(0f, 38f));
 
             // 主音量行
             GameObject volRow = new GameObject("VolumeRow", typeof(RectTransform));
             volRow.transform.SetParent(root.transform, false);
-            SetAnchoredRect(volRow.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -52f), new Vector2(0f, 44f));
+            SetAnchoredRect(volRow.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -48f), new Vector2(0f, 40f));
 
             TMP_Text volLabel = CreateText("VolumeLabel", volRow.transform, font, "主音量", 22f, FontStyles.Normal, SciFiMenuStyle.LabelColor, TextAlignmentOptions.MidlineLeft);
-            SetAnchoredRect(volLabel.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(190f, 36f));
+            SetAnchoredRect(volLabel.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(190f, 34f));
 
             volumeSlider = CreateSciFiSlider("VolumeSlider", volRow.transform);
             SetAnchoredRect(volumeSlider.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(52f, 0f), new Vector2(-330f, 20f));
             volumeSlider.onValueChanged.AddListener(controller.OnVolumeChanged);
 
             volumeValueText = CreateText("VolumeValue", volRow.transform, font, "100%", 21f, FontStyles.Bold, SciFiMenuStyle.TitleColor, TextAlignmentOptions.MidlineRight);
-            SetAnchoredRect(volumeValueText.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(96f, 36f));
+            SetAnchoredRect(volumeValueText.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(96f, 34f));
 
             // 音效音量行（枪声、换弹、空仓、受击/死亡语音等）
             GameObject sfxVolRow = new GameObject("SfxVolumeRow", typeof(RectTransform));
             sfxVolRow.transform.SetParent(root.transform, false);
-            SetAnchoredRect(sfxVolRow.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -102f), new Vector2(0f, 44f));
+            SetAnchoredRect(sfxVolRow.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -94f), new Vector2(0f, 40f));
 
             TMP_Text sfxVolLabel = CreateText("SfxVolumeLabel", sfxVolRow.transform, font, "音效音量", 22f, FontStyles.Normal, SciFiMenuStyle.LabelColor, TextAlignmentOptions.MidlineLeft);
-            SetAnchoredRect(sfxVolLabel.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(190f, 36f));
+            SetAnchoredRect(sfxVolLabel.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(190f, 34f));
 
             sfxVolumeSlider = CreateSciFiSlider("SfxVolumeSlider", sfxVolRow.transform);
             SetAnchoredRect(sfxVolumeSlider.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(52f, 0f), new Vector2(-330f, 20f));
             sfxVolumeSlider.onValueChanged.AddListener(controller.OnSfxVolumeChanged);
 
             sfxVolumeValueText = CreateText("SfxVolumeValue", sfxVolRow.transform, font, "100%", 21f, FontStyles.Bold, SciFiMenuStyle.TitleColor, TextAlignmentOptions.MidlineRight);
-            SetAnchoredRect(sfxVolumeValueText.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(96f, 36f));
+            SetAnchoredRect(sfxVolumeValueText.rectTransform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), Vector2.zero, new Vector2(96f, 34f));
+
+            // 操作方式行（自动 / 触控摇杆 / 键鼠）
+            GameObject controlModeRow = new GameObject("ControlModeRow", typeof(RectTransform));
+            controlModeRow.transform.SetParent(root.transform, false);
+            controlModeRowRect = controlModeRow.GetComponent<RectTransform>();
+            SetAnchoredRect(controlModeRowRect, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -142f), new Vector2(0f, 44f));
+
+            TMP_Text controlLabel = CreateText("ControlModeLabel", controlModeRow.transform, font, "操作方式", 22f, FontStyles.Normal, SciFiMenuStyle.LabelColor, TextAlignmentOptions.MidlineLeft);
+            SetAnchoredRect(controlLabel.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(190f, 34f));
+
+            Button ctrlAutoBtn = CreateButton("ControlAutoBtn", controlModeRow.transform, font, "自动", 20f, SciFiMenuStyle.TitleColor, out controlAutoBtnBg);
+            SetAnchoredRect(ctrlAutoBtn.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(198f, 0f), new Vector2(138f, 40f));
+            ctrlAutoBtn.onClick.AddListener(() => controller.SetControlModePreference(ControlSchemeDetector.ModeAuto));
+
+            Button ctrlTouchBtn = CreateButton("ControlTouchBtn", controlModeRow.transform, font, "触控摇杆", 20f, SciFiMenuStyle.TitleColor, out controlTouchBtnBg);
+            SetAnchoredRect(ctrlTouchBtn.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(352f, 0f), new Vector2(158f, 40f));
+            ctrlTouchBtn.onClick.AddListener(() => controller.SetControlModePreference(ControlSchemeDetector.ModeTouch));
+
+            Button ctrlDesktopBtn = CreateButton("ControlDesktopBtn", controlModeRow.transform, font, "键鼠", 20f, SciFiMenuStyle.TitleColor, out controlDesktopBtnBg);
+            SetAnchoredRect(ctrlDesktopBtn.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(526f, 0f), new Vector2(138f, 40f));
+            ctrlDesktopBtn.onClick.AddListener(() => controller.SetControlModePreference(ControlSchemeDetector.ModeDesktop));
 
             // 显示模式行
-            GameObject displayRow = new GameObject("DisplayModeRow", typeof(RectTransform));
+            displayRow = new GameObject("DisplayModeRow", typeof(RectTransform));
             displayRow.transform.SetParent(root.transform, false);
-            SetAnchoredRect(displayRow.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -154f), new Vector2(0f, 46f));
+            SetAnchoredRect(displayRow.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -194f), new Vector2(0f, 42f));
 
             TMP_Text displayLabel = CreateText("DisplayLabel", displayRow.transform, font, "显示模式", 22f, FontStyles.Normal, SciFiMenuStyle.LabelColor, TextAlignmentOptions.MidlineLeft);
-            SetAnchoredRect(displayLabel.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(190f, 36f));
+            SetAnchoredRect(displayLabel.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(190f, 34f));
 
             Button fullscreenBtn = CreateButton("FullscreenBtn", displayRow.transform, font, "全屏模式", 20f, SciFiMenuStyle.TitleColor, out fullscreenBtnBg);
-            SetAnchoredRect(fullscreenBtn.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(198f, 0f), new Vector2(172f, 42f));
+            SetAnchoredRect(fullscreenBtn.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(198f, 0f), new Vector2(172f, 40f));
             fullscreenBtn.onClick.AddListener(() => controller.SetFullscreenMode(true));
 
             Button windowedBtn = CreateButton("WindowedBtn", displayRow.transform, font, "窗口模式", 20f, SciFiMenuStyle.TitleColor, out windowedBtnBg);
-            SetAnchoredRect(windowedBtn.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(388f, 0f), new Vector2(172f, 42f));
+            SetAnchoredRect(windowedBtn.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(388f, 0f), new Vector2(172f, 40f));
             windowedBtn.onClick.AddListener(() => controller.SetFullscreenMode(false));
 
             // 分辨率行
-            GameObject resRow = new GameObject("ResolutionRow", typeof(RectTransform));
+            resRow = new GameObject("ResolutionRow", typeof(RectTransform));
             resRow.transform.SetParent(root.transform, false);
-            SetAnchoredRect(resRow.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -208f), new Vector2(0f, 46f));
+            SetAnchoredRect(resRow.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -242f), new Vector2(0f, 42f));
 
             TMP_Text resLabel = CreateText("ResolutionLabel", resRow.transform, font, "分辨率", 22f, FontStyles.Normal, SciFiMenuStyle.LabelColor, TextAlignmentOptions.MidlineLeft);
-            SetAnchoredRect(resLabel.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(190f, 36f));
+            SetAnchoredRect(resLabel.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, new Vector2(190f, 34f));
 
             Button prevResBtn = CreateButton("PrevResBtn", resRow.transform, font, "<", 22f, SciFiMenuStyle.TitleColor, out _);
-            SetAnchoredRect(prevResBtn.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(198f, 0f), new Vector2(52f, 42f));
+            SetAnchoredRect(prevResBtn.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(198f, 0f), new Vector2(52f, 40f));
             prevResBtn.onClick.AddListener(() => controller.StepResolution(-1));
 
             GameObject resValueBox = new GameObject("ResolutionValueBox", typeof(RectTransform), typeof(Image));
             resValueBox.transform.SetParent(resRow.transform, false);
-            SetAnchoredRect(resValueBox.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(260f, 0f), new Vector2(228f, 42f));
+            SetAnchoredRect(resValueBox.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(260f, 0f), new Vector2(228f, 40f));
             Image resValueBg = resValueBox.GetComponent<Image>();
             resValueBg.sprite = SciFiMenuStyle.CardSprite;
             resValueBg.type = Image.Type.Sliced;
@@ -542,17 +593,18 @@ namespace Game.HotUpdate
             StretchFull(resolutionValueText.rectTransform);
 
             Button nextResBtn = CreateButton("NextResBtn", resRow.transform, font, ">", 22f, SciFiMenuStyle.TitleColor, out _);
-            SetAnchoredRect(nextResBtn.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(498f, 0f), new Vector2(52f, 42f));
+            SetAnchoredRect(nextResBtn.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(498f, 0f), new Vector2(52f, 40f));
             nextResBtn.onClick.AddListener(() => controller.StepResolution(1));
 
             Button applyResBtn = CreateButton("ApplyResBtn", resRow.transform, font, "应用", 20f, SciFiMenuStyle.TitleColor, out applyResolutionBtnBg);
-            SetAnchoredRect(applyResBtn.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(568f, 0f), new Vector2(124f, 42f));
+            SetAnchoredRect(applyResBtn.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(568f, 0f), new Vector2(124f, 40f));
             applyResBtn.onClick.AddListener(controller.ApplySelectedResolution);
 
             // 操作说明切角卡片
             GameObject ctrlCard = new GameObject("ControlsCard", typeof(RectTransform), typeof(Image));
             ctrlCard.transform.SetParent(root.transform, false);
-            SetAnchoredRect(ctrlCard.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -268f), new Vector2(0f, 156f));
+            ctrlCardRect = ctrlCard.GetComponent<RectTransform>();
+            SetAnchoredRect(ctrlCardRect, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -294f), new Vector2(0f, 146f));
             Image ctrlCardBg = ctrlCard.GetComponent<Image>();
             ctrlCardBg.sprite = SciFiMenuStyle.CardSprite;
             ctrlCardBg.type = Image.Type.Sliced;
@@ -560,35 +612,35 @@ namespace Game.HotUpdate
             ctrlCardBg.raycastTarget = false;
 
             TMP_Text ctrlTitle = CreateText("CtrlTitle", ctrlCard.transform, font, "操作说明", 23f, FontStyles.Bold, SciFiMenuStyle.TitleColor, TextAlignmentOptions.MidlineLeft);
-            SetAnchoredRect(ctrlTitle.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(-52f, 30f));
+            SetAnchoredRect(ctrlTitle.rectTransform, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(-52f, 28f));
 
-            TMP_Text ctrlBody = CreateText(
+            ctrlBody = CreateText(
                 "CtrlBody",
                 ctrlCard.transform,
                 font,
                 "WASD       ：移动走位              鼠标左键：瞄准并射击\nSpace/Shift：战术冲刺（无敌穿怪脱困）\nR          ：主动换弹/刷新选卡      1 / 2 / 3：升级快速选卡\nTAB        ：当前构筑/合成          ESC：游戏设置（均自动暂停）",
-                18f,
+                17.5f,
                 FontStyles.Normal,
                 SciFiMenuStyle.BodyColor,
                 TextAlignmentOptions.TopLeft);
-            ctrlBody.lineSpacing = 8f;
-            SetAnchoredRect(ctrlBody.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -18f), new Vector2(-52f, -52f));
+            ctrlBody.lineSpacing = 7f;
+            SetAnchoredRect(ctrlBody.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -16f), new Vector2(-52f, -46f));
 
             // 底部切角按钮行（4 按钮居中对齐）
             Button resumeBtn = CreateButton("ResumeBtn", root.transform, font, "继续游戏", 22f, SciFiMenuStyle.TitleColor, out _);
-            SetAnchoredRect(resumeBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-318f, 14f), new Vector2(196f, 52f));
+            SetAnchoredRect(resumeBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-318f, 10f), new Vector2(196f, 50f));
             resumeBtn.onClick.AddListener(controller.CloseMenu);
 
             Button restartBtn = CreateButton("RestartBtn", root.transform, font, "重新开始", 22f, SciFiMenuStyle.AccentGold, out _);
-            SetAnchoredRect(restartBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-106f, 14f), new Vector2(196f, 52f));
+            SetAnchoredRect(restartBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(-106f, 10f), new Vector2(196f, 50f));
             restartBtn.onClick.AddListener(controller.RestartGame);
 
             Button mainMenuBtn = CreateButton("MainMenuBtn", root.transform, font, "返回主菜单", 22f, SciFiMenuStyle.LabelColor, out _);
-            SetAnchoredRect(mainMenuBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(106f, 14f), new Vector2(196f, 52f));
+            SetAnchoredRect(mainMenuBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(106f, 10f), new Vector2(196f, 50f));
             mainMenuBtn.onClick.AddListener(controller.ReturnToMainMenu);
 
             Button quitBtn = CreateButton("QuitBtn", root.transform, font, "退出游戏", 22f, SciFiMenuStyle.DangerColor, out _);
-            SetAnchoredRect(quitBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(318f, 14f), new Vector2(196f, 52f));
+            SetAnchoredRect(quitBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(318f, 10f), new Vector2(196f, 50f));
             quitBtn.onClick.AddListener(controller.QuitGame);
 
             return root;

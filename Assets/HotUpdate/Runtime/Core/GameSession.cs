@@ -227,6 +227,15 @@ namespace Game.HotUpdate
                     CurrentPlayer.GetComponent<PistolWeapon>());
             }
 
+            TouchControlsController touchControls = TouchControlsFactory.CreateOrFind();
+            if (touchControls != null)
+            {
+                touchControls.Bind(
+                    CurrentPlayer,
+                    CurrentPlayer.GetComponent<PlayerInputHandler>(),
+                    CurrentPlayer.GetComponent<PistolWeapon>());
+            }
+
             ActiveCamera = Camera.main;
             if (ActiveCamera == null)
             {

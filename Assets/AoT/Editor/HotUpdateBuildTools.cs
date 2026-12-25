@@ -5,6 +5,7 @@ using HybridCLR;
 using HybridCLR.Commands;
 using HybridCLR.Settings;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditorInternal;
 using UnityEngine;
 using YooAsset;
@@ -194,6 +195,39 @@ namespace Game.AoT.Editor
                 Debug.LogError($"[HotUpdateBuildTools] 构建 YooAsset 内置包异常: {ex}");
                 throw;
             }
+        }
+
+        /// <summary>
+        /// 校验并应用 Android 平台推荐 PlayerSettings（横屏、包名、IL2CPP、ARM64、MinSDK 25）。
+        /// </summary>
+        [MenuItem("Tools/HotUpdate/4. 校验并应用 Android 平台推荐设置")]
+        public static void ApplyRecommendedAndroidSettings()
+        {
+            const string androidPackageName = "com.Binahnana.TopDownShooterDemo";
+
+            PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
+            PlayerSettings.allowedAutorotateToPortrait = false;
+            PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+            PlayerSettings.allowedAutorotateToLandscapeLeft = true;
+            PlayerSettings.allowedAutorotateToLandscapeRight = true;
+
+            NamedBuildTarget androidTarget = NamedBuildTarget.Android;
+            PlayerSettings.SetApplicationIdentifier(androidTarget, androidPackageName);
+            PlayerSettings.SetScriptingBackend(androidTarget, ScriptingImplementation.IL2CPP);
+            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+            if (PlayerSettings.Android.minSdkVersion < AndroidSdkVersions.AndroidApiLevel25)
+            {
+                PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel25;
+            }
+
+            AssetDatabase.SaveAssets();
+            Debug.Log(
+                $"[HotUpdateBuildTools] Android 推荐设置已校验并保存：" +
+                $"BundleId={PlayerSettings.GetApplicationIdentifier(androidTarget)}, " +
+                $"Backend={PlayerSettings.GetScriptingBackend(androidTarget)}, " +
+                $"Arch={PlayerSettings.Android.targetArchitectures}, " +
+                $"MinSdk={PlayerSettings.Android.minSdkVersion}, " +
+                $"Orientation={PlayerSettings.defaultInterfaceOrientation} (L={PlayerSettings.allowedAutorotateToLandscapeLeft}, R={PlayerSettings.allowedAutorotateToLandscapeRight}, P={PlayerSettings.allowedAutorotateToPortrait}).");
         }
 
         private static void ConfigureHybridClr()

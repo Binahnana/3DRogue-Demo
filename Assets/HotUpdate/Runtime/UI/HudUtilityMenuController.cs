@@ -81,6 +81,17 @@ namespace Game.HotUpdate
         private Image _windowedBtnBg;
         private TMP_Text _resolutionValueText;
         private Image _applyResolutionBtnBg;
+        private TMP_Text _synergyQuickLabel;
+        private TMP_Text _settingsQuickLabel;
+        private TMP_Text _closeBtnLabel;
+        private GameObject _displayModeRow;
+        private GameObject _resolutionRow;
+        private RectTransform _controlModeRowRect;
+        private Image _controlAutoBtnBg;
+        private Image _controlTouchBtnBg;
+        private Image _controlDesktopBtnBg;
+        private RectTransform _controlsCardRect;
+        private TMP_Text _controlsBodyText;
         private readonly List<Vector2Int> _availableResolutions = new List<Vector2Int>();
         private int _selectedResolutionIndex;
         private SynergyRowView[] _synergyRows;
@@ -128,11 +139,29 @@ namespace Game.HotUpdate
             return _deathMenu != null && _deathMenu.IsOpen;
         }
 
+        private const string DesktopControlsGuide =
+            "WASD       ：移动走位              鼠标左键：瞄准并射击\nSpace/Shift：战术冲刺（无敌穿怪脱困）\nR          ：主动换弹/刷新选卡      1 / 2 / 3：升级快速选卡\nTAB        ：当前构筑/合成          ESC：游戏设置（均自动暂停）";
+
+        private const string TouchControlsGuide =
+            "左摇杆     ：移动走位（自由落指，多点触控独立响应）\n右摇杆     ：轻推仅转向瞄准 · 推过阈值自动连续射击\n冲刺按钮   ：位于右摇杆左侧（无敌穿怪脱困）\n换弹按钮   ：位于右摇杆左上方 · 右上角打开构筑与设置";
+
         private void Awake()
         {
             GameAudioSettings.LoadAndApplyAudio();
             GameAudioSettings.BuildAvailableResolutions(_availableResolutions);
             GameAudioSettings.ApplySavedDisplaySettingsOnBoot();
+        }
+
+        private void OnEnable()
+        {
+            ControlSchemeDetector.OnTouchControlsModeChanged += HandleTouchControlsModeChanged;
+            RefreshControlSchemeTexts();
+        }
+
+        private void HandleTouchControlsModeChanged(bool isTouchActive)
+        {
+            RefreshControlSchemeTexts();
+            RefreshControlModeButtons();
         }
 
         private void Update()
@@ -198,6 +227,7 @@ namespace Game.HotUpdate
 
         private void OnDisable()
         {
+            ControlSchemeDetector.OnTouchControlsModeChanged -= HandleTouchControlsModeChanged;
             if (_isOpen)
             {
                 CloseMenu();
@@ -271,7 +301,18 @@ namespace Game.HotUpdate
             Image fullscreenBtnBg = null,
             Image windowedBtnBg = null,
             TMP_Text resolutionValueText = null,
-            Image applyResolutionBtnBg = null)
+            Image applyResolutionBtnBg = null,
+            TMP_Text synergyQuickLabel = null,
+            TMP_Text settingsQuickLabel = null,
+            TMP_Text closeBtnLabel = null,
+            GameObject displayModeRow = null,
+            GameObject resolutionRow = null,
+            RectTransform controlModeRowRect = null,
+            Image controlAutoBtnBg = null,
+            Image controlTouchBtnBg = null,
+            Image controlDesktopBtnBg = null,
+            RectTransform controlsCardRect = null,
+            TMP_Text controlsBodyText = null)
         {
             _menuCanvas = menuCanvas;
             _menuCanvasGroup = menuCanvasGroup;
@@ -287,6 +328,17 @@ namespace Game.HotUpdate
             _windowedBtnBg = windowedBtnBg;
             _resolutionValueText = resolutionValueText;
             _applyResolutionBtnBg = applyResolutionBtnBg;
+            _synergyQuickLabel = synergyQuickLabel;
+            _settingsQuickLabel = settingsQuickLabel;
+            _closeBtnLabel = closeBtnLabel;
+            _displayModeRow = displayModeRow;
+            _resolutionRow = resolutionRow;
+            _controlModeRowRect = controlModeRowRect;
+            _controlAutoBtnBg = controlAutoBtnBg;
+            _controlTouchBtnBg = controlTouchBtnBg;
+            _controlDesktopBtnBg = controlDesktopBtnBg;
+            _controlsCardRect = controlsCardRect;
+            _controlsBodyText = controlsBodyText;
             _synergyRows = synergyRows;
             _buildTabRoot = buildTabRoot;
             _buildTabBtnBg = buildTabBtnBg;
@@ -299,6 +351,7 @@ namespace Game.HotUpdate
             _synergyScrollRect = synergyScrollRect;
             _fontAsset = fontAsset != null ? fontAsset : (TMP_Settings.instance != null ? TMP_Settings.defaultFontAsset : null);
 
+            RefreshControlSchemeTexts();
             RefreshSettingsTab();
 
             SetMenuVisible(false);
@@ -463,6 +516,57 @@ namespace Game.HotUpdate
             return _availableResolutions[idx];
         }
 
+        /// <summary>切换操作方式偏好（0=自动，1=触控摇杆，2=键鼠）。</summary>
+        public void SetControlModePreference(int mode)
+        {
+            ControlSchemeDetector.Preference = mode;
+            RefreshControlModeButtons();
+            RefreshControlSchemeTexts();
+        }
+
+        private void RefreshControlModeButtons()
+        {
+            int pref = ControlSchemeDetector.Preference;
+            if (_controlAutoBtnBg != null)
+            {
+                _controlAutoBtnBg.color = pref == ControlSchemeDetector.ModeAuto ? DisplayActiveTint : DisplayInactiveTint;
+            }
+
+            if (_controlTouchBtnBg != null)
+            {
+                _controlTouchBtnBg.color = pref == ControlSchemeDetector.ModeTouch ? DisplayActiveTint : DisplayInactiveTint;
+            }
+
+            if (_controlDesktopBtnBg != null)
+            {
+                _controlDesktopBtnBg.color = pref == ControlSchemeDetector.ModeDesktop ? DisplayActiveTint : DisplayInactiveTint;
+            }
+        }
+
+        private void RefreshControlSchemeTexts()
+        {
+            bool isTouch = ControlSchemeDetector.IsTouchControlsActive;
+            if (_synergyQuickLabel != null)
+            {
+                _synergyQuickLabel.text = isTouch ? "构筑 / 合成" : "构筑/合成 [TAB]";
+            }
+
+            if (_settingsQuickLabel != null)
+            {
+                _settingsQuickLabel.text = isTouch ? "设置" : "设置 [ESC]";
+            }
+
+            if (_closeBtnLabel != null)
+            {
+                _closeBtnLabel.text = isTouch ? "关闭" : "关闭 [ESC]";
+            }
+
+            if (_controlsBodyText != null)
+            {
+                _controlsBodyText.text = isTouch ? TouchControlsGuide : DesktopControlsGuide;
+            }
+        }
+
         private void RefreshSettingsTab()
         {
             float vol = GameAudioSettings.MasterVolume;
@@ -479,12 +583,31 @@ namespace Game.HotUpdate
             }
             UpdateSfxVolumeLabel(sfxVol);
 
+            bool isMobilePlatform = ControlSchemeDetector.IsMobilePlatform;
+            if (_displayModeRow != null)
+            {
+                _displayModeRow.SetActive(!isMobilePlatform);
+            }
+
+            if (_resolutionRow != null)
+            {
+                _resolutionRow.SetActive(!isMobilePlatform);
+            }
+
+            if (_controlsCardRect != null)
+            {
+                _controlsCardRect.anchoredPosition = new Vector2(0f, isMobilePlatform ? -206f : -294f);
+                _controlsCardRect.sizeDelta = new Vector2(0f, isMobilePlatform ? 186f : 146f);
+            }
+
             if (_availableResolutions.Count == 0)
             {
                 GameAudioSettings.BuildAvailableResolutions(_availableResolutions);
             }
 
             _selectedResolutionIndex = GameAudioSettings.FindClosestResolutionIndex(_availableResolutions, Screen.width, Screen.height);
+            RefreshControlModeButtons();
+            RefreshControlSchemeTexts();
             RefreshDisplayButtons(Screen.fullScreen);
             RefreshResolutionControls();
         }

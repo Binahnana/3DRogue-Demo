@@ -99,6 +99,16 @@ namespace Game.HotUpdate
         private string _displayedAmmoPlainText = string.Empty;
         private string _displayedSubStatusPlainText = string.Empty;
 
+        // 弹药面板双端自适应布局缓存
+        private RectTransform _ammoPanelRect;
+        private bool _ammoLayoutCaptured;
+        private Vector2 _defaultAmmoAnchorMin;
+        private Vector2 _defaultAmmoAnchorMax;
+        private Vector2 _defaultAmmoPivot;
+        private Vector2 _defaultAmmoAnchoredPos;
+        private Vector3 _defaultAmmoLocalScale = Vector3.one;
+        private bool _isAmmoLayoutTouch;
+
         /// <summary>当前绑定的玩家控制器。</summary>
         public PlayerController BoundPlayer => _boundPlayer;
 
@@ -150,17 +160,29 @@ namespace Game.HotUpdate
         /// <summary>当前换弹条填充值（0~1）。</summary>
         public float ReloadFillAmount => _reloadFillImage != null ? _reloadFillImage.fillAmount : 0f;
 
+        /// <summary>当前弹药面板 RectTransform 是否已迁至移动端右上安全区。</summary>
+        public bool IsAmmoPanelInTouchLayout => _isAmmoLayoutTouch;
+
+        /// <summary>当前绑定的弹药面板 RectTransform。</summary>
+        public RectTransform AmmoPanelRect => _ammoPanelRect;
+
         private void Awake()
         {
+            CaptureAmmoPanelLayoutIfNeeded();
             EnsureShieldOverlayImage();
             DisableAllRaycastTargets();
             EnsureRichTextEnabled();
             ApplyStaticColors();
             SetReloadBarVisible(false, 0f);
+            ApplyControlSchemeLayout(ControlSchemeDetector.IsTouchControlsActive);
         }
 
         private void OnEnable()
         {
+            ControlSchemeDetector.OnTouchControlsModeChanged += HandleTouchControlsModeChanged;
+            CaptureAmmoPanelLayoutIfNeeded();
+            ApplyControlSchemeLayout(ControlSchemeDetector.IsTouchControlsActive);
+
             if (_playerController != null || _playerHealth != null || _playerExperience != null || _pistolWeapon != null)
             {
                 BindPlayer(_playerController, _playerHealth, _playerExperience, _pistolWeapon);
@@ -173,7 +195,88 @@ namespace Game.HotUpdate
 
         private void OnDisable()
         {
+            ControlSchemeDetector.OnTouchControlsModeChanged -= HandleTouchControlsModeChanged;
             UnbindAll();
+        }
+
+        private void HandleTouchControlsModeChanged(bool isTouchActive)
+        {
+            ApplyControlSchemeLayout(isTouchActive);
+        }
+
+        private void CaptureAmmoPanelLayoutIfNeeded()
+        {
+            if (_ammoLayoutCaptured)
+            {
+                return;
+            }
+
+            if (_ammoPanelRect == null)
+            {
+                Transform candidate = _ammoText != null ? _ammoText.transform : null;
+                while (candidate != null)
+                {
+                    if (candidate.name == "BottomRightAmmoPanel")
+                    {
+                        _ammoPanelRect = candidate as RectTransform;
+                        break;
+                    }
+
+                    if (candidate == transform)
+                    {
+                        break;
+                    }
+
+                    candidate = candidate.parent;
+                }
+
+                if (_ammoPanelRect == null)
+                {
+                    Transform found = transform.Find("BottomRightAmmoPanel");
+                    if (found != null)
+                    {
+                        _ammoPanelRect = found as RectTransform;
+                    }
+                }
+            }
+
+            if (_ammoPanelRect != null)
+            {
+                _defaultAmmoAnchorMin = _ammoPanelRect.anchorMin;
+                _defaultAmmoAnchorMax = _ammoPanelRect.anchorMax;
+                _defaultAmmoPivot = _ammoPanelRect.pivot;
+                _defaultAmmoAnchoredPos = _ammoPanelRect.anchoredPosition;
+                _defaultAmmoLocalScale = _ammoPanelRect.localScale;
+                _ammoLayoutCaptured = true;
+            }
+        }
+
+        private void ApplyControlSchemeLayout(bool isTouchActive)
+        {
+            CaptureAmmoPanelLayoutIfNeeded();
+            if (_ammoPanelRect == null || !_ammoLayoutCaptured)
+            {
+                _isAmmoLayoutTouch = isTouchActive;
+                return;
+            }
+
+            _isAmmoLayoutTouch = isTouchActive;
+            if (isTouchActive)
+            {
+                _ammoPanelRect.anchorMin = new Vector2(1f, 1f);
+                _ammoPanelRect.anchorMax = new Vector2(1f, 1f);
+                _ammoPanelRect.pivot = new Vector2(1f, 1f);
+                _ammoPanelRect.anchoredPosition = new Vector2(-24f, -82f);
+                _ammoPanelRect.localScale = new Vector3(0.86f, 0.86f, 1f);
+            }
+            else
+            {
+                _ammoPanelRect.anchorMin = _defaultAmmoAnchorMin;
+                _ammoPanelRect.anchorMax = _defaultAmmoAnchorMax;
+                _ammoPanelRect.pivot = _defaultAmmoPivot;
+                _ammoPanelRect.anchoredPosition = _defaultAmmoAnchoredPos;
+                _ammoPanelRect.localScale = _defaultAmmoLocalScale;
+            }
         }
 
         private void Update()
@@ -299,6 +402,8 @@ namespace Game.HotUpdate
             if (healthTrailLerpSpeed.HasValue) _healthTrailLerpSpeed = Mathf.Max(0.1f, healthTrailLerpSpeed.Value);
 
             EnsureShieldOverlayImage();
+            CaptureAmmoPanelLayoutIfNeeded();
+            ApplyControlSchemeLayout(ControlSchemeDetector.IsTouchControlsActive);
             DisableAllRaycastTargets();
             EnsureRichTextEnabled();
             ApplyStaticColors();

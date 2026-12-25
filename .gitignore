@@ -63,6 +63,9 @@ crashlytics-build.properties
 *.apk
 *.aab
 *.app
+*.keystore
+*.jks
+*.obb
 
 # Attached archives and unitypackage files (ignore .meta to prevent orphan warnings)
 *.zip

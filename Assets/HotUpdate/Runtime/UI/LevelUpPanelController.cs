@@ -41,6 +41,7 @@ namespace Game.HotUpdate
         private const string HintLockedText = "升级展开中，请稍候...";
         private const string HintWaitingReleaseText = "松开鼠标左键后即可选择";
         private const string HintReadyText = "点击卡片或按  [1] [2] [3]  选择   ·   按  [R]  刷新选项";
+        private const string HintReadyTouchText = "点击卡片选择强化  ·  点击上方按钮刷新选项";
 
         private const int HintStateNone = 0;
         private const int HintStateLocked = 1;
@@ -477,7 +478,7 @@ namespace Game.HotUpdate
                     _hintText.color = SciFiMenuStyle.AccentGold;
                     break;
                 case HintStateReady:
-                    _hintText.text = HintReadyText;
+                    _hintText.text = ControlSchemeDetector.IsTouchControlsActive ? HintReadyTouchText : HintReadyText;
                     _hintText.color = SciFiMenuStyle.LabelColor;
                     break;
             }
@@ -514,7 +515,9 @@ namespace Game.HotUpdate
             {
                 if (canReroll)
                 {
-                    _rerollButtonText.text = $"刷新选项 [R]  (剩余 {_rerollCharges})";
+                    _rerollButtonText.text = ControlSchemeDetector.IsTouchControlsActive
+                        ? $"刷新选项  (剩余 {_rerollCharges})"
+                        : $"刷新选项 [R]  (剩余 {_rerollCharges})";
                     _rerollButtonText.color = SciFiMenuStyle.AccentCyan;
                 }
                 else

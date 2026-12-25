@@ -64,14 +64,22 @@ namespace Game.HotUpdate
 
         private void OnEnable()
         {
+            ControlSchemeDetector.OnTouchControlsModeChanged += HandleTouchControlsModeChanged;
             ResolveReferences();
             ApplyVisualSettings();
             _pendingBringToFront = true;
 
             if (Application.isPlaying)
             {
-                CaptureCursorState();
-                ApplyCursorState();
+                if (ControlSchemeDetector.IsTouchControlsActive)
+                {
+                    ApplyTouchHiddenState();
+                }
+                else
+                {
+                    CaptureCursorState();
+                    ApplyCursorState();
+                }
             }
 
             UpdateCrosshairPosition();
@@ -81,12 +89,20 @@ namespace Game.HotUpdate
         {
             if (Application.isPlaying)
             {
-                ApplyCursorState();
+                if (ControlSchemeDetector.IsTouchControlsActive)
+                {
+                    ApplyTouchHiddenState();
+                }
+                else
+                {
+                    ApplyCursorState();
+                }
             }
         }
 
         private void OnDisable()
         {
+            ControlSchemeDetector.OnTouchControlsModeChanged -= HandleTouchControlsModeChanged;
             if (_crosshairImage != null)
             {
                 _crosshairImage.enabled = false;
@@ -97,6 +113,7 @@ namespace Game.HotUpdate
 
         private void OnDestroy()
         {
+            ControlSchemeDetector.OnTouchControlsModeChanged -= HandleTouchControlsModeChanged;
             RestoreCursorState();
             if (_hiddenCursorTexture != null)
             {
@@ -105,10 +122,46 @@ namespace Game.HotUpdate
             }
         }
 
+        private void HandleTouchControlsModeChanged(bool isTouchActive)
+        {
+            if (!Application.isPlaying || !isActiveAndEnabled)
+            {
+                return;
+            }
+
+            if (isTouchActive)
+            {
+                ApplyTouchHiddenState();
+            }
+            else
+            {
+                ApplyVisualSettings();
+                CaptureCursorState();
+                ApplyCursorState();
+                UpdateCrosshairPosition();
+            }
+        }
+
+        private void ApplyTouchHiddenState()
+        {
+            if (_crosshairImage != null)
+            {
+                _crosshairImage.enabled = false;
+            }
+
+            RestoreCursorState();
+        }
+
         private void OnApplicationFocus(bool hasFocus)
         {
             if (!Application.isPlaying || !isActiveAndEnabled)
             {
+                return;
+            }
+
+            if (ControlSchemeDetector.IsTouchControlsActive)
+            {
+                ApplyTouchHiddenState();
                 return;
             }
 
@@ -134,6 +187,21 @@ namespace Game.HotUpdate
 
         private void LateUpdate()
         {
+            if (ControlSchemeDetector.IsTouchControlsActive)
+            {
+                if (_crosshairImage != null && _crosshairImage.enabled)
+                {
+                    _crosshairImage.enabled = false;
+                }
+
+                if (_isSystemCursorAppliedHidden)
+                {
+                    RestoreCursorState();
+                }
+
+                return;
+            }
+
             if (_pendingBringToFront)
             {
                 _pendingBringToFront = false;
@@ -211,7 +279,7 @@ namespace Game.HotUpdate
                 }
 
                 _crosshairImage.color = _crosshairColor;
-                _crosshairImage.enabled = _crosshairImage.texture != null;
+                _crosshairImage.enabled = _crosshairImage.texture != null && !ControlSchemeDetector.IsTouchControlsActive;
             }
 
             if (_crosshairRect != null)

@@ -4,7 +4,7 @@ using UnityEngine.InputSystem;
 namespace Game.HotUpdate
 {
     /// <summary>
-    /// 玩家输入采样处理器（基于新版 InputSystem 的项目级 InputSystem.actions）。
+    /// 玩家输入采样处理器（基于新版 InputSystem 的项目级 InputSystem.actions，兼容 PC 键鼠与移动端虚拟双摇杆）。
     /// </summary>
     public sealed class PlayerInputHandler : MonoBehaviour
     {
@@ -26,6 +26,10 @@ namespace Game.HotUpdate
         private InputAction _aimPositionAction;
         private InputAction _jumpAction;
         private InputAction _sprintAction;
+
+        private bool _virtualDashQueued;
+        private bool _virtualReloadQueued;
+        private bool _wasVirtualFireHeld;
 
         /// <summary>
         /// 是否允许响应玩家输入。
@@ -74,12 +78,88 @@ namespace Game.HotUpdate
         public bool ReloadPressedThisFrame { get; private set; }
 
         /// <summary>
-        /// 当前帧是否刚刚按下冲刺闪避键（Space / Left Shift）。
+        /// 当前帧是否刚刚按下冲刺闪避键（Space / Left Shift 或触屏冲刺按钮）。
         /// </summary>
         public bool DashPressedThisFrame { get; private set; }
 
+        /// <summary>当前虚拟左摇杆移动输入（已限幅至长度 <= 1）。</summary>
+        public Vector2 VirtualMoveInput { get; private set; }
+
+        /// <summary>当前虚拟右摇杆瞄准方向（已限幅至长度 <= 1）。</summary>
+        public Vector2 VirtualAimInput { get; private set; }
+
+        /// <summary>当前是否处于虚拟右摇杆有效瞄准输入中。</summary>
+        public bool HasVirtualAimInput { get; private set; }
+
+        /// <summary>当前虚拟右摇杆是否越过开火阈值持续射击。</summary>
+        public bool IsVirtualFireHeld { get; private set; }
+
+        /// <summary>当前是否使用摇杆方向瞄准（而非屏幕鼠标射线）。</summary>
+        public bool IsUsingStickAim { get; private set; }
+
+        /// <summary>设置虚拟左摇杆移动输入。</summary>
+        public void SetVirtualMoveInput(Vector2 move)
+        {
+            VirtualMoveInput = move.sqrMagnitude > 1f ? move.normalized : move;
+        }
+
+        /// <summary>设置虚拟右摇杆瞄准方向与开火状态。</summary>
+        public void SetVirtualAimInput(Vector2 aimDirection, bool isFiring)
+        {
+            if (aimDirection.sqrMagnitude > 0.0001f)
+            {
+                VirtualAimInput = aimDirection.sqrMagnitude > 1f ? aimDirection.normalized : aimDirection;
+                HasVirtualAimInput = true;
+                IsUsingStickAim = true;
+            }
+            else
+            {
+                VirtualAimInput = Vector2.zero;
+                HasVirtualAimInput = false;
+            }
+
+            IsVirtualFireHeld = isFiring;
+        }
+
+        /// <summary>触发一次单帧虚拟冲刺请求。</summary>
+        public void TriggerVirtualDash()
+        {
+            if (!_inputEnabled)
+            {
+                return;
+            }
+
+            _virtualDashQueued = true;
+        }
+
+        /// <summary>触发一次单帧虚拟换弹请求。</summary>
+        public void TriggerVirtualReload()
+        {
+            if (!_inputEnabled)
+            {
+                return;
+            }
+
+            _virtualReloadQueued = true;
+        }
+
+        /// <summary>清空全部虚拟双摇杆与待消费按钮脉冲。</summary>
+        public void ClearVirtualInputs()
+        {
+            VirtualMoveInput = Vector2.zero;
+            VirtualAimInput = Vector2.zero;
+            HasVirtualAimInput = false;
+            IsVirtualFireHeld = false;
+            _wasVirtualFireHeld = false;
+            _virtualDashQueued = false;
+            _virtualReloadQueued = false;
+        }
+
         private void OnEnable()
         {
+            ControlSchemeDetector.OnTouchControlsModeChanged += HandleTouchControlsModeChanged;
+            IsUsingStickAim = ControlSchemeDetector.IsTouchControlsActive;
+
             ResolveActions();
             if (_playerMap != null && !_playerMap.enabled)
             {
@@ -89,8 +169,18 @@ namespace Game.HotUpdate
 
         private void OnDisable()
         {
+            ControlSchemeDetector.OnTouchControlsModeChanged -= HandleTouchControlsModeChanged;
             // 不全局禁用共享的 InputSystem.actions / Player Map，仅清理自身采样状态。
             ClearInputState();
+        }
+
+        private void HandleTouchControlsModeChanged(bool isTouchActive)
+        {
+            IsUsingStickAim = isTouchActive;
+            if (!isTouchActive)
+            {
+                ClearVirtualInputs();
+            }
         }
 
         private void Update()
@@ -110,49 +200,81 @@ namespace Game.HotUpdate
                 }
             }
 
-            MoveInput = _moveAction != null ? _moveAction.ReadValue<Vector2>() : Vector2.zero;
+            bool touchModeActive = ControlSchemeDetector.IsTouchControlsActive;
 
-            if (_aimPositionAction != null)
+            Vector2 physicalMove = _moveAction != null ? _moveAction.ReadValue<Vector2>() : Vector2.zero;
+            if (VirtualMoveInput.sqrMagnitude > 0.0001f)
             {
-                PointerScreenPosition = _aimPositionAction.ReadValue<Vector2>();
-            }
-            else if (Mouse.current != null)
-            {
-                PointerScreenPosition = Mouse.current.position.ReadValue();
+                MoveInput = Vector2.ClampMagnitude(physicalMove + VirtualMoveInput, 1f);
             }
             else
             {
-                PointerScreenPosition = Vector2.zero;
+                MoveInput = physicalMove;
             }
 
-            if (_attackAction != null)
+            Mouse mouse = Mouse.current;
+            if (touchModeActive)
             {
-                IsFireHeld = _attackAction.IsPressed();
-                FirePressedThisFrame = _attackAction.WasPressedThisFrame();
-            }
-            else if (Mouse.current != null)
-            {
-                IsFireHeld = Mouse.current.leftButton.isPressed;
-                FirePressedThisFrame = Mouse.current.leftButton.wasPressedThisFrame;
+                // 触控模式（含 PC 触控预览）全程保持摇杆/移动朝向瞄准并屏蔽鼠标左键误开火。
+                IsUsingStickAim = true;
             }
             else
             {
-                IsFireHeld = false;
-                FirePressedThisFrame = false;
+                if (!HasVirtualAimInput)
+                {
+                    IsUsingStickAim = false;
+                }
+
+                if (_aimPositionAction != null)
+                {
+                    PointerScreenPosition = _aimPositionAction.ReadValue<Vector2>();
+                }
+                else if (mouse != null)
+                {
+                    PointerScreenPosition = mouse.position.ReadValue();
+                }
+                else
+                {
+                    PointerScreenPosition = Vector2.zero;
+                }
             }
 
+            bool physicalFireHeld = false;
+            bool physicalFirePressed = false;
+            bool ignorePhysicalFire = touchModeActive;
+
+            if (!ignorePhysicalFire)
+            {
+                if (_attackAction != null)
+                {
+                    physicalFireHeld = _attackAction.IsPressed();
+                    physicalFirePressed = _attackAction.WasPressedThisFrame();
+                }
+                else if (mouse != null)
+                {
+                    physicalFireHeld = mouse.leftButton.isPressed;
+                    physicalFirePressed = mouse.leftButton.wasPressedThisFrame;
+                }
+            }
+
+            bool virtualFirePressed = IsVirtualFireHeld && !_wasVirtualFireHeld;
+            _wasVirtualFireHeld = IsVirtualFireHeld;
+
+            IsFireHeld = physicalFireHeld || IsVirtualFireHeld;
+            FirePressedThisFrame = physicalFirePressed || virtualFirePressed;
+
+            bool physicalReload = false;
             if (_reloadAction != null)
             {
-                ReloadPressedThisFrame = _reloadAction.WasPressedThisFrame();
+                physicalReload = _reloadAction.WasPressedThisFrame();
             }
             else if (Keyboard.current != null)
             {
-                ReloadPressedThisFrame = Keyboard.current.rKey.wasPressedThisFrame;
+                physicalReload = Keyboard.current.rKey.wasPressedThisFrame;
             }
-            else
-            {
-                ReloadPressedThisFrame = false;
-            }
+
+            ReloadPressedThisFrame = physicalReload || _virtualReloadQueued;
+            _virtualReloadQueued = false;
 
             bool dashPressed = false;
             if (_jumpAction != null && _jumpAction.WasPressedThisFrame())
@@ -171,7 +293,8 @@ namespace Game.HotUpdate
                 dashPressed = true;
             }
 
-            DashPressedThisFrame = dashPressed;
+            DashPressedThisFrame = dashPressed || _virtualDashQueued;
+            _virtualDashQueued = false;
         }
 
         private void ResolveActions()
@@ -211,6 +334,8 @@ namespace Game.HotUpdate
 
         private void ClearInputState()
         {
+            ClearVirtualInputs();
+            IsUsingStickAim = ControlSchemeDetector.IsTouchControlsActive;
             MoveInput = Vector2.zero;
             IsFireHeld = false;
             FirePressedThisFrame = false;

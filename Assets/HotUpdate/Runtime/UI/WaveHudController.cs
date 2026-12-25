@@ -108,9 +108,14 @@ namespace Game.HotUpdate
         private float _bannerElapsed;
         private float _bannerHoldDuration;
 
+        private const string DesktopOnboardingHintText = "WASD 移动  ·  Space/Shift 冲刺  ·  鼠标左键 射击  ·  R 换弹  ·  TAB 构筑  ·  ESC 设置";
+        private const string TouchOnboardingHintText = "左摇杆 移动走位  ·  右摇杆 瞄准并自动射击  ·  右侧按钮 冲刺 / 换弹  ·  右上角 构筑与设置";
+
         // 开局新手键位指引条视图
         private GameObject _onboardingHintRoot;
         private CanvasGroup _onboardingHintGroup;
+        private TMP_Text _onboardingHintText;
+        private RectTransform _onboardingHintRect;
         private bool _onboardingCapturedStart;
         private Vector3 _onboardingStartPos;
         private float _onboardingElapsed;
@@ -134,6 +139,7 @@ namespace Game.HotUpdate
         private float _lastWrittenProgressFill = -1f;
 
         // 左下角冲刺状态槽视图与缓存
+        private GameObject _dashSlotRoot;
         private TMP_Text _dashStatusText;
         private Image _dashFillImage;
         private int _lastDashState = -1; // 0=cooling, 1=ready, 2=dashing
@@ -174,6 +180,12 @@ namespace Game.HotUpdate
         /// <summary>当前 Boss 主血条显示填充比例（0~1）。</summary>
         public float DisplayedBossHealthFill => _bossHealthFill != null ? _bossHealthFill.fillAmount : _bossDisplayedFill;
 
+        /// <summary>左下角 PC 冲刺状态槽当前是否可见。</summary>
+        public bool IsDashStatusSlotVisible => _dashSlotRoot != null && _dashSlotRoot.activeSelf;
+
+        /// <summary>当前开局指引条文案。</summary>
+        public string OnboardingHintDisplayText => _onboardingHintText != null ? _onboardingHintText.text : string.Empty;
+
         /// <summary>由运行时工厂注入所有 UI 节点引用。</summary>
         public void InitializeViews(
             TMP_Text waveTitleText,
@@ -197,13 +209,16 @@ namespace Game.HotUpdate
             TMP_Text nextWaveCountdownText = null,
             Image countdownBgImage = null,
             TMP_Text dashStatusText = null,
-            Image dashFillImage = null)
+            Image dashFillImage = null,
+            GameObject dashSlotRoot = null,
+            TMP_Text onboardingHintText = null)
         {
             _waveTitleText = waveTitleText;
             _timerText = timerText;
             _killCountText = killCountText;
             _countdownText = nextWaveCountdownText;
             _countdownBgImage = countdownBgImage;
+            _dashSlotRoot = dashSlotRoot != null ? dashSlotRoot : (dashStatusText != null && dashStatusText.transform.parent != null ? dashStatusText.transform.parent.gameObject : null);
             _dashStatusText = dashStatusText;
             _dashFillImage = dashFillImage;
             _waveProgressFill = waveProgressFill;
@@ -224,6 +239,8 @@ namespace Game.HotUpdate
 
             _onboardingHintRoot = onboardingHintRoot;
             _onboardingHintGroup = onboardingHintGroup;
+            _onboardingHintRect = onboardingHintRoot != null ? onboardingHintRoot.GetComponent<RectTransform>() : null;
+            _onboardingHintText = onboardingHintText != null ? onboardingHintText : (onboardingHintRoot != null ? onboardingHintRoot.GetComponentInChildren<TMP_Text>(true) : null);
 
             if (_bossNameText != null)
             {
@@ -242,6 +259,7 @@ namespace Game.HotUpdate
                 _onboardingHintGroup.alpha = _onboardingDone ? 0f : 1f;
             }
 
+            ApplyControlSchemeLayout(ControlSchemeDetector.IsTouchControlsActive);
             RefreshWavePanel(force: true);
             RefreshKillCount(force: true);
             UpdateDashStatus(force: true);
@@ -316,9 +334,45 @@ namespace Game.HotUpdate
             }
         }
 
+        private void OnEnable()
+        {
+            ControlSchemeDetector.OnTouchControlsModeChanged += HandleTouchControlsModeChanged;
+            ApplyControlSchemeLayout(ControlSchemeDetector.IsTouchControlsActive);
+        }
+
+        private void OnDisable()
+        {
+            ControlSchemeDetector.OnTouchControlsModeChanged -= HandleTouchControlsModeChanged;
+        }
+
+        private void HandleTouchControlsModeChanged(bool isTouchActive)
+        {
+            ApplyControlSchemeLayout(isTouchActive);
+        }
+
+        private void ApplyControlSchemeLayout(bool isTouchActive)
+        {
+            if (_dashSlotRoot != null)
+            {
+                _dashSlotRoot.SetActive(!isTouchActive);
+            }
+
+            if (_onboardingHintText != null)
+            {
+                _onboardingHintText.text = isTouchActive ? TouchOnboardingHintText : DesktopOnboardingHintText;
+            }
+
+            if (_onboardingHintRect != null)
+            {
+                _onboardingHintRect.anchoredPosition = new Vector2(0f, isTouchActive ? 26f : 24f);
+                _onboardingHintRect.sizeDelta = new Vector2(isTouchActive ? 740f : 960f, 44f);
+            }
+        }
+
         private void Start()
         {
             TryAutoResolveMissingReferences();
+            ApplyControlSchemeLayout(ControlSchemeDetector.IsTouchControlsActive);
             RefreshWavePanel(force: true);
             RefreshKillCount(force: true);
         }
@@ -345,6 +399,7 @@ namespace Game.HotUpdate
 
         private void OnDestroy()
         {
+            ControlSchemeDetector.OnTouchControlsModeChanged -= HandleTouchControlsModeChanged;
             UnsubscribeWaveSpawner();
             UnsubscribeEnemySpawner();
             UnsubscribeWeapon();

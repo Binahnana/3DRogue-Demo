@@ -26,6 +26,8 @@ namespace Game.HotUpdate
         [SerializeField] private float _damage = 34f;
         [SerializeField] private LayerMask _hitLayerMask = ~0;
         [SerializeField] private BulletProjectile _bulletPrefab;
+        [SerializeField, Min(0f)] private float _bulletHitRadius = BulletProjectile.DefaultHitRadius;
+        [SerializeField, Min(0.25f)] private float _bulletVisualScaleMultiplier = 1f;
 
         [Header("枪口闪光与扩展挂载点")]
         [SerializeField] private ParticleSystem _muzzleFlashPrefab;
@@ -138,6 +140,12 @@ namespace Game.HotUpdate
 
         /// <summary>多发散射总角度（度）。</summary>
         public float MultishotSpreadAngle => _multishotSpreadAngle;
+
+        /// <summary>子弹判敌体积半径（米）。</summary>
+        public float BulletHitRadius => _bulletHitRadius;
+
+        /// <summary>子弹视觉缩放倍率。</summary>
+        public float BulletVisualScaleMultiplier => _bulletVisualScaleMultiplier;
 
         /// <summary>枪口世界高度（用于鼠标瞄准平面计算）。</summary>
         public float MuzzleHeight => _muzzlePoint != null ? _muzzlePoint.position.y : transform.position.y + 1.35f;
@@ -537,7 +545,9 @@ namespace Game.HotUpdate
                 _hitLayerMask,
                 _releaseBulletAction,
                 _bulletHitAction,
-                _bulletPierceCount + shotBonusPierce);
+                _bulletPierceCount + shotBonusPierce,
+                _bulletHitRadius,
+                _bulletVisualScaleMultiplier);
         }
 
         private BulletProjectile CreateBulletInstance()

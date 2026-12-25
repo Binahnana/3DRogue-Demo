@@ -1430,6 +1430,12 @@ namespace Game.HotUpdate
                 {
                     waveHud.Bind(waveSpawner, this, _playerTransform, _playerController, pistolWeapon);
                 }
+
+                TouchControlsController touchControls = TouchControlsFactory.CreateOrFind();
+                if (touchControls != null)
+                {
+                    touchControls.Bind(_playerController, inputHandler, pistolWeapon);
+                }
             }
         }
 

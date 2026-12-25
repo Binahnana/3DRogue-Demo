@@ -102,10 +102,14 @@ namespace Game.HotUpdate
             rerollBtn.navigation = rerollNav;
             SciFiMenuStyle.ApplyButtonStyle(rerollBtn, rerollBg);
 
-            TMP_Text rerollBtnText = CreateText("Label", rerollBtnGo.transform, font, "刷新选项 [R]  (剩余 3)", 19f, FontStyles.Bold, SciFiMenuStyle.AccentCyan, TextAlignmentOptions.Center);
+            string initialRerollText = ControlSchemeDetector.IsTouchControlsActive ? "刷新选项  (剩余 3)" : "刷新选项 [R]  (剩余 3)";
+            TMP_Text rerollBtnText = CreateText("Label", rerollBtnGo.transform, font, initialRerollText, 19f, FontStyles.Bold, SciFiMenuStyle.AccentCyan, TextAlignmentOptions.Center);
             StretchFull(rerollBtnText.rectTransform);
 
-            TMP_Text hintText = CreateText("HintText", footerGo.transform, font, "点击卡片或按  [1] [2] [3]  选择   ·   按  [R]  刷新选项", 19f, FontStyles.Normal, SciFiMenuStyle.LabelColor, TextAlignmentOptions.Center);
+            string initialHintText = ControlSchemeDetector.IsTouchControlsActive
+                ? "点击卡片选择强化  ·  点击上方按钮刷新选项"
+                : "点击卡片或按  [1] [2] [3]  选择   ·   按  [R]  刷新选项";
+            TMP_Text hintText = CreateText("HintText", footerGo.transform, font, initialHintText, 19f, FontStyles.Normal, SciFiMenuStyle.LabelColor, TextAlignmentOptions.Center);
             SetAnchoredRect(hintText.rectTransform, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 34f));
 
             // 控制器挂载与初始化
