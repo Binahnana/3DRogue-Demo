@@ -6,6 +6,7 @@ using TMPro;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
@@ -744,6 +745,63 @@ namespace Game.Tests.PlayMode
             Assert.IsTrue(waveHud.IsDashStatusSlotVisible, "切回桌面模式后 PC 冲刺冷却槽应恢复显示。");
             levelUpPanel.SetMouseHeldOverrideForTesting(null);
             levelUpPanel.Hide();
+        }
+
+        [UnityTest]
+        public IEnumerator PistolWeapon_FiresWithProceduralHdrMuzzleFlash_WorldContainer_AndMobileLightBudget()
+        {
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PlayerPrefabPath);
+            Assert.IsNotNull(prefab, $"未找到玩家预制体: {PlayerPrefabPath}");
+
+            GameObject playerGo = Object.Instantiate(prefab, new Vector3(0f, 0.05f, 0f), Quaternion.identity);
+            playerGo.name = "TestPlayer_MuzzleFlash";
+            PistolWeapon weapon = playerGo.GetComponent<PistolWeapon>();
+            Assert.IsNotNull(weapon, "Player.prefab 缺少 PistolWeapon。");
+
+            yield return null;
+
+            Vector3 aimPoint = playerGo.transform.position + Vector3.forward * 8f;
+            Assert.IsTrue(weapon.TryFire(aimPoint), "应成功触发一次开火以验证程序化枪口焰与点光。");
+
+            MuzzleFlashVisual flash = weapon.ProceduralMuzzleFlash;
+            Assert.IsNotNull(flash, "未配置外部枪口焰粒子时，PistolWeapon 应自动创建程序化 MuzzleFlashVisual。");
+            Assert.IsFalse(flash.transform.IsChildOf(playerGo.transform), "MuzzleFlashVisual 必须创建在世界根级独立容器，严禁挂入玩家子树。");
+            Assert.AreEqual(0, flash.gameObject.layer, "MuzzleFlashVisual 应处于 Default 层（layer 0）。");
+            Assert.IsTrue(flash.IsPlaying, "开火后 MuzzleFlashVisual.IsPlaying 应为 true。");
+            Assert.IsNotNull(flash.FlashRenderer, "MuzzleFlashVisual 应包含 MeshRenderer。");
+            Assert.IsTrue(flash.FlashRenderer.enabled && flash.FlashRenderer.gameObject.activeInHierarchy, "开火后枪口焰渲染器应处于激活且启用状态。");
+            Assert.AreSame(MuzzleFlashVisual.SharedFlashMaterial, flash.FlashRenderer.sharedMaterial, "枪口焰应使用 SharedFlashMaterial（零材质克隆）。");
+            Assert.IsNotNull(flash.FlashRenderer.sharedMaterial, "SharedFlashMaterial 不应为 null。");
+            Assert.IsNotNull(flash.FlashRenderer.sharedMaterial.shader, "SharedFlashMaterial 的 Shader 不应为 null。");
+
+            Light muzzleLight = weapon.MuzzleFlashLight;
+            Assert.IsNotNull(muzzleLight, "PistolWeapon 应创建 MuzzleFlashLight。");
+            Assert.IsTrue(muzzleLight.enabled, "开火后 MuzzleFlashLight 应点亮。");
+            UniversalAdditionalLightData uld = muzzleLight.GetComponent<UniversalAdditionalLightData>();
+            Assert.IsNotNull(uld, "MuzzleFlashLight 应挂载 UniversalAdditionalLightData。");
+            Assert.AreEqual(3u, (uint)uld.renderingLayers & 3u, "MuzzleFlashLight 的 renderingLayers 必须同时包含世界(Bit 0)与玩家(Bit 1)，即掩码 3。");
+
+            float waitElapsed = 0f;
+            while (waitElapsed < 0.15f)
+            {
+                waitElapsed += Time.deltaTime;
+                yield return null;
+            }
+
+            Assert.IsFalse(flash.IsPlaying, "等待 0.15s 后枪口焰应已播放完毕。");
+            Assert.IsFalse(flash.gameObject.activeSelf, "等待 0.15s 后枪口焰容器应自动隐藏。");
+            Assert.IsFalse(muzzleLight.enabled, "等待 0.15s 后枪口点光应已熄灭。");
+
+#if UNITY_EDITOR
+            UniversalRenderPipelineAsset mobileAsset = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>("Assets/Settings/Mobile_RPAsset.asset");
+            Assert.IsNotNull(mobileAsset, "未找到 Assets/Settings/Mobile_RPAsset.asset。");
+            Assert.GreaterOrEqual(mobileAsset.maxAdditionalLightsCount, 8, "手机端 URP 资产每物体附加光上限应至少为 8，防止路灯与手电筒挤掉枪口点光。");
+#endif
+
+            Object.Destroy(playerGo);
+            yield return null;
+
+            Assert.IsTrue(flash == null, "销毁玩家/武器后，独立世界容器中的 MuzzleFlashVisual 实例应一并销毁（无残留泄漏）。");
         }
     }
 }

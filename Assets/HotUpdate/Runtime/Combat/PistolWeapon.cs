@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 
 namespace Game.HotUpdate
 {
@@ -57,7 +58,10 @@ namespace Game.HotUpdate
         private Transform _poolContainer;
         private Light _muzzleFlashLight;
         private ParticleSystem _muzzleFlashInstance;
+        private MuzzleFlashVisual _proceduralMuzzleFlash;
         private float _muzzleLightTimer;
+        private float _muzzleLightActiveDuration;
+        private float _muzzleLightPeakIntensity;
 
         private Transform _fireAudioPoolRoot;
         private AudioSource[] _fireAudioSources;
@@ -153,6 +157,12 @@ namespace Game.HotUpdate
         /// <summary>枪口变换引用。</summary>
         public Transform MuzzlePoint => _muzzlePoint;
 
+        /// <summary>枪口闪光点光源引用。</summary>
+        public Light MuzzleFlashLight => _muzzleFlashLight;
+
+        /// <summary>程序化 HDR 枪口焰视觉实例引用。</summary>
+        public MuzzleFlashVisual ProceduralMuzzleFlash => _proceduralMuzzleFlash;
+
         /// <summary>开火音效剪辑。</summary>
         public AudioClip FireClip => _fireClip;
 
@@ -224,9 +234,18 @@ namespace Game.HotUpdate
             if (_muzzleLightTimer > 0f)
             {
                 _muzzleLightTimer -= Time.deltaTime;
-                if (_muzzleLightTimer <= 0f && _muzzleFlashLight != null)
+                if (_muzzleLightTimer <= 0f)
                 {
-                    _muzzleFlashLight.enabled = false;
+                    _muzzleLightTimer = 0f;
+                    if (_muzzleFlashLight != null)
+                    {
+                        _muzzleFlashLight.intensity = 0f;
+                        _muzzleFlashLight.enabled = false;
+                    }
+                }
+                else if (_muzzleFlashLight != null && _muzzleLightActiveDuration > 0f)
+                {
+                    _muzzleFlashLight.intensity = _muzzleLightPeakIntensity * Mathf.Clamp01(_muzzleLightTimer / _muzzleLightActiveDuration);
                 }
             }
 
@@ -235,6 +254,18 @@ namespace Game.HotUpdate
 
         private void OnDisable()
         {
+            if (_proceduralMuzzleFlash != null)
+            {
+                _proceduralMuzzleFlash.StopImmediate();
+            }
+
+            _muzzleLightTimer = 0f;
+            if (_muzzleFlashLight != null)
+            {
+                _muzzleFlashLight.intensity = 0f;
+                _muzzleFlashLight.enabled = false;
+            }
+
             StopAllWeaponAudio();
             _audioPausedByTimeScale = false;
         }
@@ -243,6 +274,20 @@ namespace Game.HotUpdate
         {
             StopAllWeaponAudio();
             DestroyFireAudioPool();
+
+            if (_proceduralMuzzleFlash != null)
+            {
+                if (Application.isPlaying)
+                {
+                    Destroy(_proceduralMuzzleFlash.gameObject);
+                }
+                else
+                {
+                    DestroyImmediate(_proceduralMuzzleFlash.gameObject);
+                }
+
+                _proceduralMuzzleFlash = null;
+            }
 
             if (_poolContainer != null)
             {
@@ -364,7 +409,7 @@ namespace Game.HotUpdate
             float effectiveInterval = _fireInterval / Mathf.Max(0.1f, _bonusFireRateMultiplier);
             _nextFireTime = Time.time + effectiveInterval;
 
-            TriggerMuzzleFlash();
+            TriggerMuzzleFlash(fireDirection);
             PlayFireSfx();
 
             OnFired?.Invoke();
@@ -683,28 +728,67 @@ namespace Game.HotUpdate
                 _muzzleFlashLight.enabled = false;
             }
 
+            if (_muzzleFlashLight != null)
+            {
+                _muzzleFlashLight.renderMode = LightRenderMode.ForcePixel;
+                UniversalAdditionalLightData additionalLightData = _muzzleFlashLight.GetComponent<UniversalAdditionalLightData>();
+                if (additionalLightData == null)
+                {
+                    additionalLightData = _muzzleFlashLight.gameObject.AddComponent<UniversalAdditionalLightData>();
+                }
+
+                additionalLightData.renderingLayers = (RenderingLayerMask)3u;
+            }
+
             if (_muzzleFlashPrefab != null && _muzzleFlashInstance == null)
             {
                 _muzzleFlashInstance = Instantiate(_muzzleFlashPrefab, _muzzlePoint);
                 _muzzleFlashInstance.transform.localPosition = Vector3.zero;
                 _muzzleFlashInstance.transform.localRotation = Quaternion.identity;
             }
+
+            if (_muzzleFlashPrefab == null && _proceduralMuzzleFlash == null)
+            {
+                _proceduralMuzzleFlash = MuzzleFlashVisual.Create(_muzzlePoint);
+            }
         }
 
         private void TriggerMuzzleFlash()
         {
+            TriggerMuzzleFlash(transform.forward);
+        }
+
+        private void TriggerMuzzleFlash(Vector3 fireDirection)
+        {
+            if (_muzzlePoint == null)
+            {
+                ResolveMuzzlePointFallback();
+            }
+
+            if (_muzzleFlashLight == null || (_muzzleFlashPrefab == null && _proceduralMuzzleFlash == null))
+            {
+                EnsureMuzzleFlashSetup();
+            }
+
             if (_muzzleFlashLight != null)
             {
-                _muzzleFlashLight.intensity = _muzzleLightIntensity;
-                _muzzleFlashLight.range = _muzzleLightRange;
+                _muzzleLightPeakIntensity = Mathf.Max(_muzzleLightIntensity, 8.0f);
+                _muzzleLightActiveDuration = Mathf.Max(_muzzleLightDuration, 0.06f);
+                _muzzleFlashLight.intensity = _muzzleLightPeakIntensity;
+                _muzzleFlashLight.range = Mathf.Max(_muzzleLightRange, 5.2f);
                 _muzzleFlashLight.enabled = true;
-                _muzzleLightTimer = _muzzleLightDuration;
+                _muzzleLightTimer = _muzzleLightActiveDuration;
             }
 
             if (_muzzleFlashInstance != null)
             {
                 _muzzleFlashInstance.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
                 _muzzleFlashInstance.Play(true);
+            }
+
+            if (_proceduralMuzzleFlash != null)
+            {
+                _proceduralMuzzleFlash.Play(_muzzlePoint, fireDirection, Mathf.Max(_muzzleLightDuration, 0.065f));
             }
         }
 
