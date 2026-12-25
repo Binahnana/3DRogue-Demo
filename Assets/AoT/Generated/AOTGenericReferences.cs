@@ -121,6 +121,8 @@ public class AOTGenericReferences : UnityEngine.MonoBehaviour
     // UnityEngine.InputSystem.InputControl<UnityEngine.Vector2>
     // UnityEngine.InputSystem.InputProcessor<UnityEngine.Vector2>
     // UnityEngine.InputSystem.Utilities.InlinedArray<object>
+    // UnityEngine.InputSystem.Utilities.ReadOnlyArray.Enumerator<object>
+    // UnityEngine.InputSystem.Utilities.ReadOnlyArray<object>
     // }}
 
     public void RefMethods()
@@ -137,6 +139,7 @@ public class AOTGenericReferences : UnityEngine.MonoBehaviour
         // object[] UnityEngine.Component.GetComponentsInChildren<object>(bool)
         // object UnityEngine.GameObject.AddComponent<object>()
         // object UnityEngine.GameObject.GetComponent<object>()
+        // object UnityEngine.GameObject.GetComponentInChildren<object>(bool)
         // object UnityEngine.GameObject.GetComponentInParent<object>()
         // object UnityEngine.GameObject.GetComponentInParent<object>(bool)
         // object[] UnityEngine.GameObject.GetComponentsInChildren<object>(bool)

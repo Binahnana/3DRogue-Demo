@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using HybridCLR;
 using HybridCLR.Commands;
 using HybridCLR.Settings;
@@ -13,6 +15,17 @@ using YooAsset.Editor;
 
 namespace Game.AoT.Editor
 {
+    [Serializable]
+    internal class YooAssetBuiltinBuildInfo
+    {
+        public string buildTarget;
+        public string packageName;
+        public string packageVersion;
+        public string manifestHash;
+        public long hotUpdateDllUtcTicks;
+        public string builtAtUtc;
+    }
+
     /// <summary>
     /// HybridCLR 与 YooAsset 3.0.7 一键配置与热更 DLL 编译拷贝工具。
     /// </summary>
@@ -20,15 +33,23 @@ namespace Game.AoT.Editor
     {
         private const string HotUpdateAsmdefPath = "Assets/HotUpdate/HotUpdate.asmdef";
         private const string AotGenericRefRelativePath = "AoT/Generated/AOTGenericReferences.cs";
+        private const string AotGenericRefAssetPath = "Assets/AoT/Generated/AOTGenericReferences.cs";
         private const string LinkXmlRelativePath = "HybridCLR/Generate/link.xml";
 
-        private const string DefaultPackageName = "DefaultPackage";
-        private const string HotUpdateDllDir = "Assets/HotUpdateDLL";
+        internal const string DefaultPackageName = "DefaultPackage";
+        internal const string HotUpdateDllDir = "Assets/HotUpdateDLL";
         private const string AotMetaDllDir = "Assets/HotUpdateDLL/AOT";
+        internal const string StreamingAssetsYooDir = "Assets/StreamingAssets/yoo";
+        internal const string BuiltinPackageBuildInfoPath = "Assets/StreamingAssets/yoo/DefaultPackage.buildinfo.json";
         private const string PrefabDir = "Assets/Resource/Prefab";
         private const string StartMenuScenePath = "Assets/Scenes/Startmenu.unity";
         private const string RunScenePath = "Assets/Scenes/Run.unity";
         private const string LegacySampleScenePath = "Assets/Scenes/SampleScene.unity";
+
+        /// <summary>
+        /// 标识当前是否正在执行一键发布资源准备流程（避免 HybridCLR 生成裁剪 AOT DLL 的临时 BuildPlayer 触发打包前校验死锁）。
+        /// </summary>
+        internal static bool IsPreparingReleaseAssets { get; private set; }
 
         /// <summary>
         /// 一键配置 HybridCLRSettings 与 YooAsset DefaultPackage 资源收集器。
@@ -84,38 +105,59 @@ namespace Game.AoT.Editor
                     Debug.Log($"[HotUpdateBuildTools] 已拷贝热更 DLL: {src} -> {dst}");
                 }
 
+                if (copiedHotUpdateCount == 0)
+                {
+                    throw new InvalidOperationException(
+                        $"[HotUpdateBuildTools] 未能拷贝任何热更 DLL（源目录: {hotUpdateOutputDir}），请检查 HybridCLRSettings 与编译输出。");
+                }
+
                 // 拷贝裁剪后的 AOT 补充元数据 DLL -> Assets/HotUpdateDLL/AOT/<aotDll>.bytes
                 string strippedAotDir = SettingsUtil.GetAssembliesPostIl2CppStripDir(target);
                 int copiedAotCount = 0;
                 if (!Directory.Exists(strippedAotDir))
                 {
-                    Debug.LogWarning(
-                        $"[HotUpdateBuildTools] 未找到裁剪后 AOT DLL 目录 ({strippedAotDir})，请先执行一次 HybridCLR/Generate/All。");
+                    string err =
+                        $"[HotUpdateBuildTools] 未找到裁剪后 AOT DLL 目录 ({strippedAotDir})，请先执行 HybridCLR/Generate/All。";
+                    Debug.LogError(err);
+                    throw new DirectoryNotFoundException(err);
+                }
+
+                List<string> aotList = ResolvePatchedAotAssemblyList();
+                var expectedAotBytesNames = new HashSet<string>(
+                    aotList.Select(name => $"{name}.bytes"),
+                    StringComparer.OrdinalIgnoreCase);
+
+                CleanupStaleAotDllBytes(AotMetaDllDir, expectedAotBytesNames);
+
+                if (aotList.Count > 0)
+                {
+                    var missingAotDlls = new List<string>();
+                    foreach (string aotDll in aotList)
+                    {
+                        string src = Path.Combine(strippedAotDir, aotDll);
+                        if (!File.Exists(src))
+                        {
+                            missingAotDlls.Add(src);
+                            continue;
+                        }
+
+                        string dst = Path.Combine(AotMetaDllDir, $"{aotDll}.bytes");
+                        File.Copy(src, dst, true);
+                        copiedAotCount++;
+                        Debug.Log($"[HotUpdateBuildTools] 已拷贝 AOT 元数据 DLL: {src} -> {dst}");
+                    }
+
+                    if (missingAotDlls.Count > 0)
+                    {
+                        string err =
+                            $"[HotUpdateBuildTools] 缺少以下裁剪后 AOT DLL，请先执行 HybridCLR/Generate/All:\n{string.Join("\n", missingAotDlls)}";
+                        Debug.LogError(err);
+                        throw new FileNotFoundException(err);
+                    }
                 }
                 else
                 {
-                    var aotList = global::AOTGenericReferences.PatchedAOTAssemblyList;
-                    if (aotList != null && aotList.Count > 0)
-                    {
-                        foreach (string aotDll in aotList)
-                        {
-                            string src = Path.Combine(strippedAotDir, aotDll);
-                            if (!File.Exists(src))
-                            {
-                                Debug.LogWarning($"[HotUpdateBuildTools] 未找到裁剪后 AOT DLL: {src}");
-                                continue;
-                            }
-
-                            string dst = Path.Combine(AotMetaDllDir, $"{aotDll}.bytes");
-                            File.Copy(src, dst, true);
-                            copiedAotCount++;
-                            Debug.Log($"[HotUpdateBuildTools] 已拷贝 AOT 元数据 DLL: {src} -> {dst}");
-                        }
-                    }
-                    else
-                    {
-                        Debug.Log("[HotUpdateBuildTools] AOTGenericReferences.PatchedAOTAssemblyList 当前为空，未拷贝 AOT 元数据 DLL。");
-                    }
+                    Debug.Log("[HotUpdateBuildTools] PatchedAOTAssemblyList 当前为空，未拷贝 AOT 元数据 DLL。");
                 }
 
                 AssetDatabase.Refresh();
@@ -148,6 +190,14 @@ namespace Game.AoT.Editor
                 string version = string.IsNullOrWhiteSpace(packageVersion) ? "v1.0" : packageVersion;
                 string buildOutputRoot = BundleBuilderHelper.GetDefaultBuildOutputRoot();
                 string bundledFileRoot = BundleBuilderHelper.GetStreamingAssetsRoot();
+
+                // 清理同名版本输出目录，避免 YooAsset TaskPrepare 报 [ErrorCode115]（保留 OutputCache 增量缓存）
+                string existingVersionDir = Path.Combine(buildOutputRoot, target.ToString(), DefaultPackageName, version);
+                if (Directory.Exists(existingVersionDir))
+                {
+                    Directory.Delete(existingVersionDir, true);
+                    Debug.Log($"[HotUpdateBuildTools] 已清理旧版本输出目录以便重打: {existingVersionDir}");
+                }
 
                 var buildParameters = new ScriptableBuildParameters
                 {
@@ -187,8 +237,36 @@ namespace Game.AoT.Editor
                     throw new Exception(err);
                 }
 
+                string manifestHash = string.Empty;
+                string hashFilePath = Path.Combine(bundledFileRoot, DefaultPackageName, $"{DefaultPackageName}_{version}.hash");
+                if (File.Exists(hashFilePath))
+                {
+                    manifestHash = File.ReadAllText(hashFilePath).Trim();
+                }
+
+                string hotUpdateDllBytesPath = Path.Combine(HotUpdateDllDir, "HotUpdate.dll.bytes");
+                long hotUpdateDllUtcTicks = File.Exists(hotUpdateDllBytesPath)
+                    ? File.GetLastWriteTimeUtc(hotUpdateDllBytesPath).Ticks
+                    : 0L;
+
+                var buildInfo = new YooAssetBuiltinBuildInfo
+                {
+                    buildTarget = target.ToString(),
+                    packageName = DefaultPackageName,
+                    packageVersion = version,
+                    manifestHash = manifestHash,
+                    hotUpdateDllUtcTicks = hotUpdateDllUtcTicks,
+                    builtAtUtc = DateTime.UtcNow.ToString("O")
+                };
+
+                string buildInfoPath = Path.Combine(bundledFileRoot, $"{DefaultPackageName}.buildinfo.json");
+                File.WriteAllText(buildInfoPath, JsonUtility.ToJson(buildInfo, true));
+
                 AssetDatabase.Refresh();
-                Debug.Log($"[HotUpdateBuildTools] YooAsset 内置包构建完成！输出目录: {result.OutputPackageDirectory}");
+                Debug.Log(
+                    $"[HotUpdateBuildTools] YooAsset 内置包构建完成！" +
+                    $"BuildTarget={target}, Version={version}, ManifestHash={manifestHash}, " +
+                    $"输出目录={result.OutputPackageDirectory}, BuildInfo={buildInfoPath}");
             }
             catch (Exception ex)
             {
@@ -228,6 +306,108 @@ namespace Game.AoT.Editor
                 $"Arch={PlayerSettings.Android.targetArchitectures}, " +
                 $"MinSdk={PlayerSettings.Android.minSdkVersion}, " +
                 $"Orientation={PlayerSettings.defaultInterfaceOrientation} (L={PlayerSettings.allowedAutorotateToLandscapeLeft}, R={PlayerSettings.allowedAutorotateToLandscapeRight}, P={PlayerSettings.allowedAutorotateToPortrait}).");
+        }
+
+        /// <summary>
+        /// 一键准备当前目标平台的发布资源（HybridCLR Generate All -> 编译拷贝 DLL -> 构建 YooAsset 内置包）。
+        /// </summary>
+        [MenuItem("Tools/HotUpdate/5. 一键准备当前平台发布资源 (Generate -> 编译DLL -> 构建内置包)")]
+        public static void PrepareCurrentPlatformReleaseAssets()
+        {
+            BuildTarget target = EditorUserBuildSettings.activeBuildTarget;
+            Debug.Log($"[HotUpdateBuildTools] 开始一键准备当前平台发布资源 (BuildTarget={target})...");
+
+            try
+            {
+                IsPreparingReleaseAssets = true;
+                PrebuildCommand.GenerateAll();
+                CompileAndCopyHotUpdateDlls();
+                BuildYooAssetOfflinePackage("v1.0");
+            }
+            finally
+            {
+                IsPreparingReleaseAssets = false;
+            }
+
+            Debug.Log($"[HotUpdateBuildTools] 当前平台发布资源全部准备完成 (BuildTarget={target})！");
+        }
+
+        private static List<string> ResolvePatchedAotAssemblyList()
+        {
+            var result = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            if (File.Exists(AotGenericRefAssetPath))
+            {
+                string content = File.ReadAllText(AotGenericRefAssetPath);
+                int fieldIndex = content.IndexOf("PatchedAOTAssemblyList", StringComparison.Ordinal);
+                if (fieldIndex >= 0)
+                {
+                    int openBrace = content.IndexOf('{', fieldIndex);
+                    int closeBrace = openBrace >= 0 ? content.IndexOf('}', openBrace + 1) : -1;
+                    if (openBrace >= 0 && closeBrace > openBrace)
+                    {
+                        string block = content.Substring(openBrace, closeBrace - openBrace + 1);
+                        MatchCollection matches = Regex.Matches(block, "\"([^\"]+\\.dll)\"", RegexOptions.IgnoreCase);
+                        foreach (Match match in matches)
+                        {
+                            string dllName = match.Groups[1].Value;
+                            if (!string.IsNullOrWhiteSpace(dllName) && seen.Add(dllName))
+                            {
+                                result.Add(dllName);
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (result.Count > 0)
+            {
+                Debug.Log($"[HotUpdateBuildTools] 已从 {AotGenericRefAssetPath} 解析到 {result.Count} 个 AOT 补充元数据 DLL。");
+                return result;
+            }
+
+            var fallback = global::AOTGenericReferences.PatchedAOTAssemblyList;
+            if (fallback != null)
+            {
+                foreach (string dllName in fallback)
+                {
+                    if (!string.IsNullOrWhiteSpace(dllName) && seen.Add(dllName))
+                    {
+                        result.Add(dllName);
+                    }
+                }
+            }
+
+            Debug.Log($"[HotUpdateBuildTools] 已回退至 AOTGenericReferences.PatchedAOTAssemblyList，共 {result.Count} 个 AOT 补充元数据 DLL。");
+            return result;
+        }
+
+        private static void CleanupStaleAotDllBytes(string aotMetaDir, HashSet<string> expectedBytesNames)
+        {
+            if (!Directory.Exists(aotMetaDir))
+            {
+                return;
+            }
+
+            string[] existingFiles = Directory.GetFiles(aotMetaDir, "*.dll.bytes", SearchOption.TopDirectoryOnly);
+            foreach (string filePath in existingFiles)
+            {
+                string fileName = Path.GetFileName(filePath);
+                if (expectedBytesNames.Contains(fileName))
+                {
+                    continue;
+                }
+
+                File.Delete(filePath);
+                string metaPath = filePath + ".meta";
+                if (File.Exists(metaPath))
+                {
+                    File.Delete(metaPath);
+                }
+
+                Debug.Log($"[HotUpdateBuildTools] 已清理过期 AOT DLL 文件: {filePath}");
+            }
         }
 
         private static void ConfigureHybridClr()
@@ -391,6 +571,126 @@ namespace Game.AoT.Editor
                 }
 
                 current = next;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 打包前防呆校验器：防止将错误平台或过期热更 DLL 的 YooAsset 内置资源包打入包体。
+    /// </summary>
+    public sealed class HotUpdatePreprocessBuildValidator : IPreprocessBuildWithReport
+    {
+        private const string PrepareAssetsMenuHint =
+            "Tools/HotUpdate/5. 一键准备当前平台发布资源 (Generate -> 编译DLL -> 构建内置包)";
+
+        public int callbackOrder => -100;
+
+        public void OnPreprocessBuild(UnityEditor.Build.Reporting.BuildReport report)
+        {
+            if (HotUpdateBuildTools.IsPreparingReleaseAssets)
+            {
+                return;
+            }
+
+            if ((report.summary.options & BuildOptions.IncludeTestAssemblies) != 0)
+            {
+                return;
+            }
+
+            string normalizedOutputPath = (report.summary.outputPath ?? string.Empty).Replace('\\', '/');
+            if (normalizedOutputPath.IndexOf("Temp/HybridCLR/StrippedAOTDllsTempProj", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                return;
+            }
+
+            string targetPlatform = report.summary.platform.ToString();
+            string packageDir = Path.Combine(HotUpdateBuildTools.StreamingAssetsYooDir, HotUpdateBuildTools.DefaultPackageName);
+            string versionFilePath = Path.Combine(packageDir, $"{HotUpdateBuildTools.DefaultPackageName}.version");
+
+            if (!File.Exists(versionFilePath))
+            {
+                throw new BuildFailedException(
+                    $"[HotUpdatePreprocessBuildValidator] 未找到内置资源包版本文件：{versionFilePath}。请先执行菜单「{PrepareAssetsMenuHint}」。");
+            }
+
+            string version = File.ReadAllText(versionFilePath).Trim();
+            if (string.IsNullOrEmpty(version))
+            {
+                throw new BuildFailedException(
+                    $"[HotUpdatePreprocessBuildValidator] 内置资源包版本号为空：{versionFilePath}。请先执行菜单「{PrepareAssetsMenuHint}」。");
+            }
+
+            string streamingHashPath = Path.Combine(packageDir, $"{HotUpdateBuildTools.DefaultPackageName}_{version}.hash");
+            if (!File.Exists(streamingHashPath))
+            {
+                throw new BuildFailedException(
+                    $"[HotUpdatePreprocessBuildValidator] 未找到内置资源包清单哈希文件：{streamingHashPath}。请先执行菜单「{PrepareAssetsMenuHint}」。");
+            }
+
+            string streamingHash = File.ReadAllText(streamingHashPath).Trim();
+
+            if (File.Exists(HotUpdateBuildTools.BuiltinPackageBuildInfoPath))
+            {
+                string buildInfoJson = File.ReadAllText(HotUpdateBuildTools.BuiltinPackageBuildInfoPath);
+                YooAssetBuiltinBuildInfo buildInfo = JsonUtility.FromJson<YooAssetBuiltinBuildInfo>(buildInfoJson);
+                if (buildInfo == null)
+                {
+                    throw new BuildFailedException(
+                        $"[HotUpdatePreprocessBuildValidator] 无法解析 {HotUpdateBuildTools.BuiltinPackageBuildInfoPath}，请先执行菜单「{PrepareAssetsMenuHint}」。");
+                }
+
+                if (!string.Equals(buildInfo.buildTarget, targetPlatform, StringComparison.Ordinal))
+                {
+                    throw new BuildFailedException(
+                        $"[HotUpdatePreprocessBuildValidator] StreamingAssets 内置资源包平台为 {buildInfo.buildTarget}，与当前构建平台 {targetPlatform} 不一致，请先执行「{PrepareAssetsMenuHint}」。");
+                }
+
+                if (!string.Equals(buildInfo.packageVersion, version, StringComparison.Ordinal) ||
+                    !string.Equals(buildInfo.manifestHash, streamingHash, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new BuildFailedException(
+                        $"[HotUpdatePreprocessBuildValidator] StreamingAssets 内置资源包元信息与清单不一致" +
+                        $"（buildinfo: v={buildInfo.packageVersion}, hash={buildInfo.manifestHash}; " +
+                        $"StreamingAssets: v={version}, hash={streamingHash}），请先执行「{PrepareAssetsMenuHint}」。");
+                }
+            }
+            else
+            {
+                string platformHashPath = Path.Combine(
+                    "Bundles",
+                    targetPlatform,
+                    HotUpdateBuildTools.DefaultPackageName,
+                    version,
+                    $"{HotUpdateBuildTools.DefaultPackageName}_{version}.hash");
+
+                if (!File.Exists(platformHashPath))
+                {
+                    throw new BuildFailedException(
+                        $"[HotUpdatePreprocessBuildValidator] 缺少 {HotUpdateBuildTools.BuiltinPackageBuildInfoPath} 且未找到对应平台构建产物（{platformHashPath}），" +
+                        $"疑似跨平台错包，请先执行「{PrepareAssetsMenuHint}」。");
+                }
+
+                string platformHash = File.ReadAllText(platformHashPath).Trim();
+                if (!string.Equals(platformHash, streamingHash, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new BuildFailedException(
+                        $"[HotUpdatePreprocessBuildValidator] StreamingAssets 内置资源包哈希 ({streamingHash}) 与平台 {targetPlatform} 最新构建哈希 ({platformHash}) 不一致，" +
+                        $"请先执行「{PrepareAssetsMenuHint}」。");
+                }
+            }
+
+            string hotUpdateDllBytesPath = Path.Combine(HotUpdateBuildTools.HotUpdateDllDir, "HotUpdate.dll.bytes");
+            string manifestBytesPath = Path.Combine(packageDir, $"{HotUpdateBuildTools.DefaultPackageName}_{version}.bytes");
+            if (File.Exists(hotUpdateDllBytesPath) && File.Exists(manifestBytesPath))
+            {
+                DateTime dllTimeUtc = File.GetLastWriteTimeUtc(hotUpdateDllBytesPath);
+                DateTime manifestTimeUtc = File.GetLastWriteTimeUtc(manifestBytesPath);
+                if ((dllTimeUtc - manifestTimeUtc).TotalSeconds > 2.0)
+                {
+                    throw new BuildFailedException(
+                        $"[HotUpdatePreprocessBuildValidator] HotUpdate.dll.bytes ({dllTimeUtc:O}) 晚于 YooAsset 内置清单 {manifestBytesPath} ({manifestTimeUtc:O})，" +
+                        $"热更 DLL 已更新但未重新构建 YooAsset 内置包，请先执行「{PrepareAssetsMenuHint}」。");
+                }
             }
         }
     }

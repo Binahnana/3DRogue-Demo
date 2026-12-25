@@ -191,9 +191,11 @@ namespace Game.AoT
 #endif
                 case EPlayMode.OfflinePlayMode:
                 {
+                    var builtinParams = FileSystemParameters.CreateDefaultBuiltinFileSystemParameters();
+                    builtinParams.AddParameter(EFileSystemParameter.InstallCleanupMode, EInstallCleanupMode.ClearAllCacheFiles);
                     var options = new OfflinePlayModeOptions
                     {
-                        BuiltinFileSystemParameters = FileSystemParameters.CreateDefaultBuiltinFileSystemParameters()
+                        BuiltinFileSystemParameters = builtinParams
                     };
                     return package.InitializePackageAsync(options);
                 }
