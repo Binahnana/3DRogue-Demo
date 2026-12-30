@@ -1,13 +1,12 @@
 # 终焉防线（Final Perimeter）
 
-![Built with Gemini](https://img.shields.io/badge/Built%20Entirely%20by-Gemini-4285F4?style=for-the-badge&logo=googlegemini&logoColor=white)
 ![Unity](https://img.shields.io/badge/Unity-6000.3.21f1-000000?style=flat-square&logo=unity)
 ![URP](https://img.shields.io/badge/URP-17.3-222222?style=flat-square)
 ![HotUpdate](https://img.shields.io/badge/HotUpdate-HybridCLR%20%2B%20YooAsset%203.0.7-2EA043?style=flat-square)
 ![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Android-3DDC84?style=flat-square&logo=android&logoColor=white)
 
-> [!IMPORTANT]
-> **声明：此项目全由 Gemini 实现。** 涵盖架构设计、热更新集成、玩法与 Boss AI、UI 视觉、夜景光影、音效隔离及 16 套（99 项）PlayMode 自动化测试。
+> [!NOTE]
+> **开发工作流说明**：本项目采用 **Unity MCP + AI 辅助编程**工作流完成研发，个人主导玩法与系统方案设计、工程边界规范（`AGENTS.md`）制定、HybridCLR / Android 真机联调及 16 套（99 项）PlayMode 自动化测试验收。
 
 一款基于 **Unity 6000.3.21f1（URP）** 打造的 3D 俯视角肉鸽生存射击 Demo。玩家将在冷蓝夜色中依托 50° 战术照明锥迎战 10 分钟 7 波尸潮与双阶段关底 Boss，支持 PC 与 Android 双端游玩。
 
